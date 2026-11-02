@@ -23,6 +23,8 @@ def load_config(path=ROOT / "configs/default.yaml"):
         for k in ["predictions", "results", "figures", "models"]:
             cfg["paths"][k].mkdir(parents=True, exist_ok=True)
         cfg["classical"]["pca"] = [64]
+    for k in ["interim", "faces", "features", "models", "predictions", "results", "figures"]:
+        cfg["paths"][k].mkdir(parents=True, exist_ok=True)       # num clone novo, nada disso existe
     return cfg
 
 

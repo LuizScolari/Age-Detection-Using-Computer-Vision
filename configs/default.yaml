@@ -2,6 +2,7 @@ seed: 42
 
 paths:
   imdb_clean: data/raw/imdb_clean
+  imdb_meta: data/raw/imdb_meta
   imdb_mat: data/raw/imdb_meta/imdb/imdb.mat
   imdb_crop: data/raw/imdb_crop
   lagenda_csv: data/raw/lagenda/lagenda_annotation.csv
@@ -16,7 +17,19 @@ paths:
   results: reports/results
   figures: reports/figures
 
-lagenda_mirrors: [uaebn/lagenda, uaebn/lagenda_split]
+# Fontes dos dados (src/data/download.py). Os espelhos do LAGENDA ficam fixados num commit
+# para que a amostra (que depende das imagens disponíveis) seja a mesma em qualquer máquina.
+downloads:
+  yunet: https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx
+  imdb_clean_csv: https://raw.githubusercontent.com/yiminglin-ai/imdb-clean/master/csvs/imdb_{split}_new.csv
+  imdb_meta_tar: https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_meta.tar
+  imdb_crop_tar: https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_crop.tar
+  imdb_crop_index: configs/imdb_crop_index.csv.gz   # offsets dos rostos amostrados dentro do .tar
+  lagenda_annotation: {repo: uaebn/lagenda, file: lagenda_annotation.csv, md5: 695f270693927c4161c1d474e24c3ef5}
+
+lagenda_mirrors:
+  uaebn/lagenda: 9bb66bf60c2ab640f6f995385b3e0e5558c63bf9
+  uaebn/lagenda_split: 39ba2c78a4c822ac8ac3d47cede5d0d7402a5c69
 
 sampling:
   min_face_px: 40

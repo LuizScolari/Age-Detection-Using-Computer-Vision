@@ -180,10 +180,11 @@ O classificador binário direto não é descartado: na Solução A ele também �
 | IMDB, imagens, caminho oficial | `imdb_0.tar` … `imdb_9.tar` + `run_all.sh` do IMDB-clean | 10 × 24–29 GB ≈ 265 GB | **não cabe no SSD**; só funciona processando um `.tar` por vez (baixar, recortar, apagar) |
 | LAGENDA, rótulos | `lagenda_annotation.csv` (link no [README do MiVOLO](https://github.com/WildChlamydia/MiVOLO)) | 25 MB | Google Drive |
 | LAGENDA, imagens (plano original) | `lagenda_benchmark_images.zip` (mesmo README) | ≈ 47 GB | `gdown` ou navegador. **Bloqueado por cota do Google Drive** quando tentamos |
-| **LAGENDA, imagens (usado)** | só as imagens amostradas, dos espelhos [uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) e [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split) no Hugging Face (CC BY 2.0) | 6,5 GB | `python -m src.data.download_lagenda` (16 downloads em paralelo, ~15 min) |
-| IMDB, metadados | `imdb_meta.tar` (contém `imdb/imdb.mat`), da [página do IMDB-WIKI](https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/) | 23 MB | download direto |
+| **LAGENDA, imagens (usado)** | só as imagens amostradas, dos espelhos [uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) e [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split) no Hugging Face (CC BY 2.0) | 6,5 GB | `python -m src.data.download images` (16 downloads em paralelo, ~15 min) |
+| IMDB, metadados | `imdb_meta.tar` (contém `imdb/imdb.mat`), da [página do IMDB-WIKI](https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/) | 23 MB | `python -m src.data.download meta` |
+| **IMDB, imagens (usado)** | só os 14.235 rostos amostrados, lidos **de dentro** do `imdb_crop.tar` remoto por requisições HTTP Range | 218 MB | `python -m src.data.download images` (32 conexões, ~15 min). Os offsets de cada arquivo no `.tar` estão em `configs/imdb_crop_index.csv.gz` (só nomes e posições, sem imagens) |
 
-Pico de uso de disco real: ~21 GB (`imdb_crop.tar` + extraído + imagens do LAGENDA + saídas). O `.tar` pode ser apagado depois de extraído. O servidor da ETH entrega ~0,3–10 MB/s, então o `imdb_crop.tar` leva de 15 min a algumas horas.
+Disco necessário com esse caminho: ~8 GB (imagens do LAGENDA + rostos do IMDB + saídas). O `.tar` inteiro (`--full-imdb`) só é necessário se as cotas mudarem; nesse caso, o servidor da ETH entrega de ~0,3 a 10 MB/s, e o download leva de 15 min a algumas horas.
 
 **Formato das anotações** (conferido nos arquivos):
 
@@ -312,8 +313,9 @@ df.to_csv("data/processed/metadata.csv", index=False)
 
 | Item | Plano | Implementado | Motivo |
 |---|---|---|---|
-| Imagens do LAGENDA | zip oficial de 47 GB (Google Drive) | **espelhos comunitários no Hugging Face** ([uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) + [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split)), baixando só as 9.142 imagens amostradas (6,5 GB) com `src/data/download_lagenda.py` | o Google Drive bloqueou o download por cota. Os espelhos têm 22.085 das 67.159 imagens (mesmos nomes de arquivo) |
-| Metadados do IMDB | `imdb.mat` de dentro do `imdb_crop.tar` | `imdb_meta.tar` (23 MB) da mesma página | permite montar o `metadata.csv` antes de terminar o download de 7 GB |
+| Imagens do LAGENDA | zip oficial de 47 GB (Google Drive) | **espelhos comunitários no Hugging Face** ([uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) + [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split)), baixando só as 9.142 imagens amostradas (6,5 GB) com `src/data/download.py`. Revisões fixadas em `configs/default.yaml`; o `lagenda_annotation.csv` do espelho é idêntico ao oficial (MD5 conferido) | o Google Drive bloqueou o download por cota. Os espelhos têm 22.085 das 67.159 imagens (mesmos nomes de arquivo) |
+| Metadados do IMDB | `imdb.mat` de dentro do `imdb_crop.tar` | `imdb_meta.tar` (23 MB) da mesma página | permite montar o `metadata.csv` antes de baixar imagens |
+| Imagens do IMDB | `imdb_crop.tar` inteiro (7 GB) | só os rostos amostrados (218 MB), por faixas de bytes do `.tar` remoto | 30× menos dados; arquivos idênticos byte a byte aos extraídos do `.tar` (conferido) |
 | Filtro de IoU do IMDB | IoU ≥ 0,5 | igual: 178.147 de 285.946 rostos passam; com largura ≥ 40 px, 162.756 | — |
 | Rostos do LAGENDA disponíveis | 84.192 rotulados | 27.583 nas imagens do espelho; 24.355 com largura ≥ 40 px | cobertura de ~33% |
 
@@ -1272,10 +1274,12 @@ Mapeamento das etapas do projeto na tabela de técnicas da disciplina (domínio 
 ```
 Age-Detection-Using-Computer-Vision/
 ├── README.md
+├── Makefile                      # make setup | data | quick | train | eval
 ├── requirements.txt
 ├── .gitignore                    # data/, models/, docs/*.pdf, reports/quick/, figuras com rostos, .venv/
 ├── configs/
-│   └── default.yaml              # caminhos, cotas, tamanhos, hiperparâmetros, sementes
+│   ├── default.yaml              # fontes dos dados, caminhos, cotas, tamanhos, hiperparâmetros, sementes
+│   └── imdb_crop_index.csv.gz    # offsets dos rostos amostrados dentro do imdb_crop.tar
 ├── data/                         # NÃO versionado
 │   ├── raw/                      # imdb_clean/ (CSVs), imdb_crop/, lagenda/ (zip + CSV)
 │   ├── interim/                  # unified.csv, sampled.csv
@@ -1291,7 +1295,7 @@ Age-Detection-Using-Computer-Vision/
 │   │   ├── metrics.py
 │   │   └── predictions.py        # formato único de predições (§13.4)
 │   ├── data/
-│   │   ├── download_lagenda.py   # índice dos espelhos HF + download só das imagens amostradas
+│   │   ├── download.py           # meta: rótulos e detector; images: só as imagens amostradas
 │   │   ├── build_metadata.py     # CSV unificado (IMDB-clean + LAGENDA, filtros)
 │   │   ├── sample_split.py       # cotas por idade + StratifiedGroupKFold
 │   │   ├── eda.py                # histograma de idades, % de menores, gênero
@@ -1318,55 +1322,49 @@ Age-Detection-Using-Computer-Vision/
 ### 13.2 Ambiente
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu   # wheel só de CPU (~200 MB, em vez de vários GB com CUDA)
-pip install -r requirements.txt
+make setup      # = python3 -m venv .venv + PyTorch só CPU (~200 MB em vez de vários GB com CUDA) + requirements.txt
 ```
 
-`requirements.txt`: `numpy`, `pandas`, `scipy`, `opencv-python`, `scikit-image`, `scikit-learn`, `matplotlib`, `tqdm`, `pyyaml`, `joblib`, `gdown`, `huggingface_hub`. Opcionais: `mediapipe` (características geométricas) e `grad-cam` (Grad-CAM).
+`requirements.txt`: `numpy`, `pandas`, `scipy`, `opencv-python`, `scikit-image`, `scikit-learn`, `matplotlib`, `tqdm`, `pyyaml`, `joblib`, `huggingface_hub`. Opcionais: `mediapipe` (características geométricas) e `grad-cam` (Grad-CAM).
 
 ### 13.3 Ordem de execução
 
+**Quem clona o repositório não recebe imagens** (licença do IMDB-WIKI e LGPD, §11). Cada pessoa baixa os dados das fontes originais com um comando, e o pipeline reconstrói **exatamente** a mesma amostra e o mesmo split:
+
 ```bash
-# etapa 0: detector (models/ fica fora do git)
-mkdir -p models data/raw/{imdb_clean,imdb_meta,lagenda}
-curl -L -o models/face_detection_yunet_2026may.onnx \
-  https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx
+git clone <repositório> && cd Age-Detection-Using-Computer-Vision
+make setup
+make data       # ~30–45 min, ~7 GB de download, ~8 GB de disco
+make quick      # opcional: confere que tudo roda (~5 min)
+make train      # horas em CPU (§13.6); rode dentro do tmux
+make eval       # tabelas e figuras em reports/
+```
 
-# etapa 1: dados
-for s in train valid test; do
-  curl -L -o data/raw/imdb_clean/imdb_${s}_new.csv \
-    https://raw.githubusercontent.com/yiminglin-ai/imdb-clean/master/csvs/imdb_${s}_new.csv
-done
-curl -L https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_meta.tar | tar -x -C data/raw/imdb_meta
-wget -c -O data/raw/imdb_crop.tar https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_crop.tar
-tar -xf data/raw/imdb_crop.tar -C data/raw                      # -> data/raw/imdb_crop/00..99/
-gdown 1mNYjYFb3MuKg-OL1UISoYsKObMUllbJx -O data/raw/lagenda/    # lagenda_annotation.csv (25 MB)
-python -m src.data.download_lagenda --index                     # índice dos espelhos no Hugging Face
+O que `make data` faz, em ordem:
 
-# etapas 2 e 3: metadados, amostra, split, imagens do LAGENDA, rostos alinhados
-python -m src.data.build_metadata
-python -m src.data.sample_split                                 # -> data/processed/metadata.csv
-python -m src.data.download_lagenda                             # só as 9.142 imagens amostradas
-python -m src.data.eda
-python -m src.data.preprocess_faces                             # -> faces128/, descarte, mosaicos
+| Alvo | Comando | O que faz |
+|---|---|---|
+| `download-meta` | `python -m src.data.download meta` | detector YuNet, rótulos do IMDB-clean, `imdb.mat`, rótulos do LAGENDA (MD5 conferido) e índice dos espelhos, nas revisões fixadas |
+| `metadata` | `python -m src.data.build_metadata` e `python -m src.data.sample_split` | CSV unificado, cotas e split; **compara com `reports/results/splits.csv`** e avisa se algo mudou |
+| `download-images` | `python -m src.data.download images` | só as imagens amostradas: 9.142 do LAGENDA (6,5 GB) e 14.235 rostos do IMDB (218 MB, por faixas de bytes do `.tar`) |
+| `faces` | `python -m src.data.eda` e `python -m src.data.preprocess_faces` | histograma de idades; detecção + alinhamento -> `faces128/` |
+| `features` | `python -m src.classical.extract_features` | LBP, HOG e Gabor -> `features/*.npy` |
 
-# etapa 5: Solução A
-python -m src.classical.extract_features                        # -> features/{lbp,hog,gabor}.npy
+Os downloads são retomáveis: se cair, rode `make data` de novo e ele pula o que já existe. Testado num clone limpo: o split saiu idêntico à referência e as imagens baixadas, idênticas byte a byte às originais.
+
+Treino, avaliação e demo, um a um:
+
+```bash
 python -m src.classical.train                                   # A1..A6 (ou --exp A1 A2 ...)
-
-# etapa 6: Solução B
 python -m src.deep.train --model simplecnn --head reg           # B1
 python -m src.deep.train --model mobilenet --head reg           # B2-reg
 python -m src.deep.train --model mobilenet --head dex           # B2-dex
-
-# etapas 7 e 8: avaliação e demo
 python -m src.eval.evaluate                                     # tabelas e figuras em reports/
 python -m src.eval.benchmark                                    # tempo de inferência e tamanho
 python -m src.predict caminho/da/foto.jpg                       # demo (melhor A e melhor B)
 ```
 
-O `metadata.csv` é determinístico (semente 42): rodar de novo as etapas 2–3 em outra máquina reproduz exatamente a mesma amostra e o mesmo split, que pode ser conferido contra `reports/results/splits.csv`.
+**Dividindo o trabalho no grupo:** como o split é o mesmo para todos, cada pessoa pode rodar uma parte (ex.: uma roda `make train-a`, outra `make train-b`) e depois juntar os arquivos de `reports/predictions/` e `reports/results/` numa única pasta antes do `make eval`. As predições são CSVs pequenos e podem ir para o git.
 
 ### 13.4 Convenções
 
@@ -1430,7 +1428,7 @@ python -u -m src.deep.train --model mobilenet --head dex --threads 12 > reports/
 python -m src.eval.evaluate && python -m src.eval.benchmark
 ```
 
-Para rodar em outra máquina sem refazer o download, basta copiar `data/processed/` (metadata + `faces128/` + `features/`, 1,5 GB) e `models/face_detection_yunet_2026may.onnx`. Os treinos e o `evaluate` só usam isso. O `benchmark` mede também a detecção nas imagens originais, então precisa de `data/raw/imdb_crop/` e `data/raw/lagenda/images/`.
+Em outra máquina, o caminho padrão é `make setup && make data` (§13.3). Para pular o download, basta copiar `data/processed/` (metadata + `faces128/` + `features/`, 1,5 GB) e `models/face_detection_yunet_2026may.onnx`. Os treinos e o `evaluate` só usam isso. O `benchmark` mede também a detecção nas imagens originais, então precisa de `data/raw/imdb_crop/` e `data/raw/lagenda/images/`.
 
 ---
 

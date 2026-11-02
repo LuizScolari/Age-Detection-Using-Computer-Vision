@@ -28,6 +28,22 @@ def split(df, n_folds, test_fold, val_fold, seed):
     return np.select([fold == test_fold, fold == val_fold], ["test", "val"], "train")
 
 
+def check_reference(df, ref_path):
+    """O splits.csv versionado é a referência: em outra máquina, a amostra e o split devem sair idênticos."""
+    if not ref_path.exists():
+        df[["face_id", "split"]].to_csv(ref_path, index=False)
+        print(f"referência criada: {ref_path}")
+        return
+    ref = pd.read_csv(ref_path)
+    same = len(ref) == len(df) and (ref.face_id.values == df.face_id.values).all() \
+        and (ref.split.values == df.split.values).all()
+    if same:
+        print(f"amostra e split idênticos à referência ({ref_path.name}, {len(ref)} rostos)")
+    else:
+        print(f"ATENÇÃO: amostra/split diferentes de {ref_path.name} ({len(df)} vs {len(ref)} rostos). "
+              "Os resultados não serão comparáveis com os do repositório.")
+
+
 def main():
     cfg = load_config()
     df = pd.read_csv(cfg["paths"]["interim"] / "unified.csv")
@@ -39,7 +55,7 @@ def main():
     out = cfg["paths"]["metadata"]
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
-    df[["face_id", "split"]].to_csv(cfg["paths"]["results"] / "splits.csv", index=False)
+    check_reference(df, cfg["paths"]["results"] / "splits.csv")
 
     minor = df.age < 18
     print(f"{len(df)} rostos -> {out}")
