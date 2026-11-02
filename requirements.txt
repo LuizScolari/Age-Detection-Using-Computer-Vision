@@ -1,0 +1,14 @@
+# PyTorch (CPU) é instalado à parte, ver README §13.2:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+numpy
+pandas
+scipy
+opencv-python
+scikit-image
+scikit-learn
+matplotlib
+tqdm
+pyyaml
+joblib
+gdown
+huggingface_hub

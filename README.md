@@ -7,7 +7,7 @@ Trabalho de graduação em Visão Computacional. Dada uma foto de rosto próxima
 - **Solução A, visão computacional clássica:** características extraídas manualmente (LBP, HOG) seguidas de um classificador/regressor tradicional (SVM, Random Forest, k-NN).
 - **Solução B, redes neurais:** uma CNN treinada do zero e transfer learning com MobileNetV3, comparando regressão direta e DEX.
 
-> **Status: planejamento.** Este README organiza a implementação: o que será feito, em que ordem, com quais escolhas e por quê. Os trechos de código foram testados com OpenCV 5.0, scikit-image 0.26, scikit-learn 1.9 e PyTorch 2.14 (CPU) e servem de ponto de partida para `src/`. Números de datasets foram calculados a partir dos CSVs oficiais; tempos foram medidos em CPU (Ryzen 7 7735HS, sem GPU).
+> **Status: implementado; treinos completos pendentes.** Todo o pipeline está em `src/` e foi testado de ponta a ponta no modo rápido (`QUICK=1`, §13.5). Dados, amostragem, divisão, pré-processamento e características já foram gerados com os dados reais (etapas 0–4). Falta rodar os treinos completos da Solução A e da Solução B (§13.3) e copiar as tabelas finais para §8.3 e §16. Os desvios em relação ao plano original estão em §4.7. Versões usadas: Python 3.14, OpenCV 5.0, scikit-image 0.26, scikit-learn 1.9, PyTorch 2.15 (CPU). Tempos medidos em CPU (Ryzen 7 7735HS, sem GPU).
 
 ## Sumário
 
@@ -26,6 +26,7 @@ Trabalho de graduação em Visão Computacional. Dada uma foto de rosto próxima
 13. [Estrutura do repositório e execução](#13-estrutura-do-repositório-e-execução)
 14. [Checklist de implementação](#14-checklist-de-implementação)
 15. [Referências](#15-referências)
+16. [Conclusão: a abordagem clássica deu certo?](#16-conclusão-a-abordagem-clássica-deu-certo)
 
 ---
 
@@ -35,7 +36,7 @@ Trabalho de graduação em Visão Computacional. Dada uma foto de rosto próxima
 |---|---|
 | **Pergunta** | A pessoa da foto tem 18 anos ou mais? |
 | **Formulação** | Estimar a idade (regressão e DEX) e decidir *maior/menor* com um limiar τ calibrado na validação (§3) |
-| **Dados** | IMDB-clean + LAGENDA (os datasets do MiVOLO). Subconjunto de ~29 mil rostos com cotas por idade; divisão por identidade em 71% / 14% / 14% (§4) |
+| **Dados** | IMDB-clean ([rótulos](https://github.com/yiminglin-ai/imdb-clean), [imagens `imdb_crop`](https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/)) + LAGENDA ([rótulos](https://wildchlamydia.github.io/lagenda/); imagens dos espelhos [uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) e [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split), §4.7). Subconjunto de 24.751 rostos com cotas por idade; divisão por identidade em 71% / 14% / 14% (§4) |
 | **Pré-processamento** | Comum às duas soluções: detector YuNet (OpenCV), alinhamento por 5 landmarks, rosto 128×128 (§5) |
 | **Solução A** | LBP, HOG e LBP+HOG (Gabor como extra), depois PCA, depois SVM / Random Forest / k-NN (§6) |
 | **Solução B** | B1: CNN do zero. B2: MobileNetV3-Large pré-treinada no ImageNet, com cabeça de regressão e com cabeça DEX (§7) |
@@ -178,9 +179,11 @@ O classificador binário direto não é descartado: na Solução A ele também �
 | IMDB, imagens, **caminho leve (recomendado)** | `imdb_crop.tar` ("faces only") + metadados `imdb.mat`, da [página do IMDB-WIKI](https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/) | 7 GB | cruzar pelo nome do arquivo e manter só os rostos cuja caixa do IMDB-clean coincide com a `face_location` do IMDB-WIKI (IoU ≥ 0,5). Isso garante que o recorte é da pessoa rotulada |
 | IMDB, imagens, caminho oficial | `imdb_0.tar` … `imdb_9.tar` + `run_all.sh` do IMDB-clean | 10 × 24–29 GB ≈ 265 GB | **não cabe no SSD**; só funciona processando um `.tar` por vez (baixar, recortar, apagar) |
 | LAGENDA, rótulos | `lagenda_annotation.csv` (link no [README do MiVOLO](https://github.com/WildChlamydia/MiVOLO)) | 25 MB | Google Drive |
-| LAGENDA, imagens | `lagenda_benchmark_images.zip` (mesmo README) | ≈ 47 GB | `gdown` ou navegador. **Não extrair**: ler só as ~13 mil imagens amostradas direto do `.zip` |
+| LAGENDA, imagens (plano original) | `lagenda_benchmark_images.zip` (mesmo README) | ≈ 47 GB | `gdown` ou navegador. **Bloqueado por cota do Google Drive** quando tentamos |
+| **LAGENDA, imagens (usado)** | só as imagens amostradas, dos espelhos [uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) e [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split) no Hugging Face (CC BY 2.0) | 6,5 GB | `python -m src.data.download_lagenda` (16 downloads em paralelo, ~15 min) |
+| IMDB, metadados | `imdb_meta.tar` (contém `imdb/imdb.mat`), da [página do IMDB-WIKI](https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/) | 23 MB | download direto |
 
-Pico de uso de disco: ~55 GB (zip do LAGENDA + `imdb_crop` + saídas). Se quiser, apague o zip depois da etapa 3.
+Pico de uso de disco real: ~21 GB (`imdb_crop.tar` + extraído + imagens do LAGENDA + saídas). O `.tar` pode ser apagado depois de extraído. O servidor da ETH entrega ~0,3–10 MB/s, então o `imdb_crop.tar` leva de 15 min a algumas horas.
 
 **Formato das anotações** (conferido nos arquivos):
 
@@ -302,6 +305,30 @@ df.to_csv("data/processed/metadata.csv", index=False)
 | `split` | `train`, `val` ou `test` | divisão congelada |
 | `face_path` | `faces128/lag_000123.jpg` | rosto alinhado (preenchido na etapa 3) |
 | `det_score` | `0.93` | confiança do YuNet |
+| `status` | `ok`, `no_face` ou `missing` | resultado do pré-processamento (etapa 3) |
+| `det_w` | `87.5` | largura do rosto detectado, em px da imagem original |
+
+### 4.7 O que mudou em relação ao plano (dados reais)
+
+| Item | Plano | Implementado | Motivo |
+|---|---|---|---|
+| Imagens do LAGENDA | zip oficial de 47 GB (Google Drive) | **espelhos comunitários no Hugging Face** ([uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) + [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split)), baixando só as 9.142 imagens amostradas (6,5 GB) com `src/data/download_lagenda.py` | o Google Drive bloqueou o download por cota. Os espelhos têm 22.085 das 67.159 imagens (mesmos nomes de arquivo) |
+| Metadados do IMDB | `imdb.mat` de dentro do `imdb_crop.tar` | `imdb_meta.tar` (23 MB) da mesma página | permite montar o `metadata.csv` antes de terminar o download de 7 GB |
+| Filtro de IoU do IMDB | IoU ≥ 0,5 | igual: 178.147 de 285.946 rostos passam; com largura ≥ 40 px, 162.756 | — |
+| Rostos do LAGENDA disponíveis | 84.192 rotulados | 27.583 nas imagens do espelho; 24.355 com largura ≥ 40 px | cobertura de ~33% |
+
+**Amostra final** (cotas de §4.4, depois do pré-processamento):
+
+| | IMDB-clean | LAGENDA | Total | Plano (§4.4) |
+|---|---|---|---|---|
+| Rostos | 14.233 | 10.518 | **24.751** | 29.297 |
+| Menores (< 18) | 3.476 | 2.666 | 6.142 (24,8%) | 8.111 (27,7%) |
+| 13–17 anos | 2.670 | **1.016** | 3.686 | — |
+| Treino / validação / teste | | | 17.675 / 3.528 / 3.548 | 20.926 / 4.186 / 4.185 |
+
+- A proporção de menores ficou parecida nas duas fontes (24,4% e 25,3%), então o controle do atalho de domínio (§4.2) continua valendo.
+- **Limitação principal:** o LAGENDA do espelho tem poucos adolescentes. Nas idades 14, 16 e 17 há ~100 rostos por ano, contra a cota de 600 (ver `reports/figures/histograma_idades.png`, gerado por `src/data/eda.py`). A zona crítica fica mais dependente do IMDB (atores, idade real).
+- Gênero: 51% / 49% (F / M), equilibrado em todos os splits (`reports/results/eda_resumo.csv`).
 
 ---
 
@@ -490,6 +517,16 @@ meta.to_csv("data/processed/metadata.csv", index=False)
 - Rostos de 40–60 px ficam borrados quando ampliados para 128 px, o que prejudica principalmente o LBP. Guardar a largura original para analisar o erro por tamanho do rosto (extra).
 - Saída esperada: ~29 mil JPEGs de 128×128 (~200 MB), que cabem tranquilamente no SSD e na RAM.
 
+**Resultado real** (`python -m src.data.preprocess_faces`, 14 processos, 46 s para 24.984 rostos):
+
+| Taxa de descarte (%) | 0–12 | 13–17 | 18–24 | 25–39 | 40–59 | 60+ |
+|---|---|---|---|---|---|---|
+| IMDB | 0,0 | 0,0 | 0,0 | 0,0 | 0,0 | 0,1 |
+| LAGENDA | 2,0 | 2,1 | 2,6 | 2,3 | 1,0 | 2,7 |
+
+- 233 descartes no total (2 no IMDB, 231 no LAGENDA), sem viés por faixa etária: o balanceamento da amostra não muda.
+- Os mosaicos (`reports/figures/mosaico_*.jpg`, fora do git por conterem rostos) mostram olhos alinhados e enquadramento consistente nas duas fontes. Há raros falsos positivos do YuNet (ex.: um recorte de textura sem rosto no IMDB), mantidos como ruído de rótulo.
+
 ---
 
 ## 6. Solução A: visão computacional clássica
@@ -664,6 +701,17 @@ age_pred_test = best[1].predict(Zte)                   # usado UMA vez, no fim
 ### 6.6 Regressão + limiar vs. binário direto
 
 Cada experimento gera as duas versões: a regressão, com limiar τ, e o classificador binário direto. Comparar as duas pela AUC e pela acurácia balanceada responde empiricamente à pergunta de §3.2.
+
+### 6.7 Notas de implementação (`src/classical/`)
+
+- **Extração:** `extract_features.py` gera `lbp.npy` (24.751 × 3.776), `hog.npy` (× 8.100) e `gabor.npy` (× 1.024) em ~2,5 min com 14 processos.
+- **PCA:** ajustado uma vez por conjunto de características com 256 componentes; a versão de 128 usa os 128 primeiros (os componentes são ordenados por variância), o que corta o custo pela metade. O número de componentes entra na busca como hiperparâmetro.
+- **Busca do SVM** em 8.000 amostras de treino (`--search-n`), re-treino da melhor combinação no treino completo. RF e k-NN buscam no treino completo.
+- **Seleção:** regressão pelo MAE de validação; binário pela acurácia balanceada de validação. A4, A5 e A6 usam a característica de menor MAE de validação em A1–A3.
+- **Escore do SVC binário:** sigmoide da margem (`decision_function`). Não é uma probabilidade calibrada, mas é monotônica, o que basta para AUC e para o limiar τ calibrado na validação. RF e k-NN usam `predict_proba`.
+- **Random Forest:** `max_features` = 1/3 (regressão) e √d (classificação), os padrões usuais de cada tarefa.
+- **Saídas:** `reports/results/val_classical.csv` (toda a grade), `classical_best.csv` (melhor de cada experimento, tempo de re-treino, vetores de suporte), `models/<ID>-{reg,bin}.joblib` (scaler + PCA + modelo) e `reports/predictions/<ID>-{reg,bin}.csv`.
+- A6 (Gabor) foi implementado; A7 (geométricas com MediaPipe) e LDA ficaram de fora.
 
 ---
 
@@ -944,6 +992,15 @@ Para comparação, na Solução A o pré-processamento + LBP + HOG custam ~14 ms
 
 **GPU (opcional):** no Colab ou no Kaggle (GPU T4 gratuita) o mesmo código roda com `device="cuda"`, resolução 224 e fine-tuning total. Não é necessário para o trabalho.
 
+**Medido na implementação:** com a Solução A rodando em paralelo, a B1 levou 202 s por época (17.675 imagens de treino), o que dá até ~1h40 para 30 épocas. Sozinha, deve ficar perto dos ~2 min por época da tabela.
+
+### 7.8 Notas de implementação (`src/deep/`)
+
+- Os 24.751 rostos são decodificados uma vez para a RAM (~1,2 GB, ~10 s) em vez de ler JPEG a cada época; a augmentation continua nos 4 workers do `DataLoader`.
+- B1 usa regressão L1 com o bias iniciado na idade média do treino. B2 roda a fase 1 (3 épocas, só a cabeça) e a fase 2 (até 20 épocas, 5 últimos blocos), com o log das duas no mesmo `reports/results/log_<modelo>.csv` (coluna `phase`).
+- O DEX salva `age_pred` (valor esperado) e `p_adult` (P(≥ 18)); na avaliação, a decisão usa `p_adult`.
+- Não implementado: fine-tuning total (fase 3), Grad-CAM.
+
 ---
 
 ## 8. Avaliação e comparação
@@ -996,6 +1053,16 @@ Atenção: o SVM guarda os vetores de suporte e o PCA guarda uma matriz de 256 �
 | … | | | | | |
 
 Os números do teste vêm com **intervalo de confiança de 95% por bootstrap** (1.000 reamostragens). A diferença entre a melhor solução A e a melhor B na decisão binária é testada com o **teste de McNemar** (decisões pareadas nos mesmos rostos).
+
+**Como as tabelas são geradas:** `python -m src.eval.evaluate` lê todos os `reports/predictions/*.csv`, acrescenta o baseline trivial e escreve:
+
+- `reports/results/resultados.md`: as duas tabelas acima já preenchidas, o McNemar e o veredito do critério de sucesso de §16;
+- `test_metrics.csv` (todas as métricas, incluindo F1 por classe e acurácia por faixa) e `test_subgroups.csv` (fonte, gênero, subconjunto frontal);
+- as figuras de §8.4 em `reports/figures/`.
+
+`python -m src.eval.benchmark` preenche a tabela de custo (`benchmark.csv`).
+
+Detalhes: os limiares candidatos são os quantis do escore de validação (2.001 pontos), o que serve tanto para idade quanto para probabilidade. O "melhor A" e o "melhor B" são escolhidos pela acurácia balanceada **de validação** em τ_bal, nunca pelo teste.
 
 ### 8.4 Análise de erros
 
@@ -1200,13 +1267,13 @@ Mapeamento das etapas do projeto na tabela de técnicas da disciplina (domínio 
 
 ## 13. Estrutura do repositório e execução
 
-### 13.1 Estrutura planejada
+### 13.1 Estrutura
 
 ```
 Age-Detection-Using-Computer-Vision/
 ├── README.md
 ├── requirements.txt
-├── .gitignore                    # data/, models/*.pt, *.joblib, *.npy, .venv/
+├── .gitignore                    # data/, models/, docs/*.pdf, reports/quick/, figuras com rostos, .venv/
 ├── configs/
 │   └── default.yaml              # caminhos, cotas, tamanhos, hiperparâmetros, sementes
 ├── data/                         # NÃO versionado
@@ -1221,10 +1288,13 @@ Age-Detection-Using-Computer-Vision/
 │   ├── common/
 │   │   ├── config.py
 │   │   ├── face_align.py         # FaceAligner: usado no dataset E na demo
-│   │   └── metrics.py
+│   │   ├── metrics.py
+│   │   └── predictions.py        # formato único de predições (§13.4)
 │   ├── data/
+│   │   ├── download_lagenda.py   # índice dos espelhos HF + download só das imagens amostradas
 │   │   ├── build_metadata.py     # CSV unificado (IMDB-clean + LAGENDA, filtros)
 │   │   ├── sample_split.py       # cotas por idade + StratifiedGroupKFold
+│   │   ├── eda.py                # histograma de idades, % de menores, gênero
 │   │   └── preprocess_faces.py   # detecção + alinhamento + recorte
 │   ├── classical/
 │   │   ├── features.py           # LBP, HOG, Gabor
@@ -1238,8 +1308,7 @@ Age-Detection-Using-Computer-Vision/
 │   │   ├── evaluate.py           # predictions/*.csv -> tabelas e figuras
 │   │   └── benchmark.py          # tempo de inferência e tamanho
 │   └── predict.py                # demo: foto -> idade estimada + decisão
-├── notebooks/                    # 01_eda.ipynb, 02_analise_erros.ipynb
-├── docs/                         # relatório e slides
+├── docs/                         # artigos de referência (PDFs fora do git), relatório e slides
 └── reports/
     ├── predictions/              # <modelo>.csv no formato comum
     ├── results/                  # métricas (CSV/Markdown), logs de treino
@@ -1254,22 +1323,50 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu  
 pip install -r requirements.txt
 ```
 
-`requirements.txt`: `numpy`, `pandas`, `scipy`, `opencv-python`, `scikit-image`, `scikit-learn`, `matplotlib`, `tqdm`, `pyyaml`, `joblib`, `gdown`. Opcionais: `mediapipe` (características geométricas) e `grad-cam` (Grad-CAM).
+`requirements.txt`: `numpy`, `pandas`, `scipy`, `opencv-python`, `scikit-image`, `scikit-learn`, `matplotlib`, `tqdm`, `pyyaml`, `joblib`, `gdown`, `huggingface_hub`. Opcionais: `mediapipe` (características geométricas) e `grad-cam` (Grad-CAM).
 
-### 13.3 Ordem de execução (planejada)
+### 13.3 Ordem de execução
 
 ```bash
-python -m src.data.build_metadata          # etapa 2: CSV unificado + filtros
-python -m src.data.sample_split            # etapa 2: cotas + split -> data/processed/metadata.csv
-python -m src.data.preprocess_faces        # etapa 3: YuNet + alinhamento -> faces128/
-python -m src.classical.extract_features   # etapa 5: LBP/HOG(/Gabor) -> features/*.npy
-python -m src.classical.train --features lbp+hog --model svm
-python -m src.deep.train --model simplecnn --head reg
-python -m src.deep.train --model mobilenet --head dex
-python -m src.eval.evaluate                # etapa 7: tabelas e figuras em reports/
-python -m src.eval.benchmark               # tempo de inferência e tamanho
-python -m src.predict caminho/da/foto.jpg  # demo
+# etapa 0: detector (models/ fica fora do git)
+mkdir -p models data/raw/{imdb_clean,imdb_meta,lagenda}
+curl -L -o models/face_detection_yunet_2026may.onnx \
+  https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx
+
+# etapa 1: dados
+for s in train valid test; do
+  curl -L -o data/raw/imdb_clean/imdb_${s}_new.csv \
+    https://raw.githubusercontent.com/yiminglin-ai/imdb-clean/master/csvs/imdb_${s}_new.csv
+done
+curl -L https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_meta.tar | tar -x -C data/raw/imdb_meta
+wget -c -O data/raw/imdb_crop.tar https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_crop.tar
+tar -xf data/raw/imdb_crop.tar -C data/raw                      # -> data/raw/imdb_crop/00..99/
+gdown 1mNYjYFb3MuKg-OL1UISoYsKObMUllbJx -O data/raw/lagenda/    # lagenda_annotation.csv (25 MB)
+python -m src.data.download_lagenda --index                     # índice dos espelhos no Hugging Face
+
+# etapas 2 e 3: metadados, amostra, split, imagens do LAGENDA, rostos alinhados
+python -m src.data.build_metadata
+python -m src.data.sample_split                                 # -> data/processed/metadata.csv
+python -m src.data.download_lagenda                             # só as 9.142 imagens amostradas
+python -m src.data.eda
+python -m src.data.preprocess_faces                             # -> faces128/, descarte, mosaicos
+
+# etapa 5: Solução A
+python -m src.classical.extract_features                        # -> features/{lbp,hog,gabor}.npy
+python -m src.classical.train                                   # A1..A6 (ou --exp A1 A2 ...)
+
+# etapa 6: Solução B
+python -m src.deep.train --model simplecnn --head reg           # B1
+python -m src.deep.train --model mobilenet --head reg           # B2-reg
+python -m src.deep.train --model mobilenet --head dex           # B2-dex
+
+# etapas 7 e 8: avaliação e demo
+python -m src.eval.evaluate                                     # tabelas e figuras em reports/
+python -m src.eval.benchmark                                    # tempo de inferência e tamanho
+python -m src.predict caminho/da/foto.jpg                       # demo (melhor A e melhor B)
 ```
+
+O `metadata.csv` é determinístico (semente 42): rodar de novo as etapas 2–3 em outra máquina reproduz exatamente a mesma amostra e o mesmo split, que pode ser conferido contra `reports/results/splits.csv`.
 
 ### 13.4 Convenções
 
@@ -1295,54 +1392,99 @@ python -m src.predict caminho/da/foto.jpg  # demo
 
 - **Versionamento:** só código, configurações e um `splits.csv` (`face_id`, `split`) para reprodutibilidade. Nada de imagens, características ou checkpoints no git.
 
+### 13.5 Modo rápido (teste do pipeline)
+
+Com `QUICK=1`, os treinos usam 2.000 rostos de treino, 500 de validação e 500 de teste, uma única combinação de hiperparâmetros, PCA de 64 componentes e 1 época por fase. As saídas vão para `reports/quick/` e `models/quick/` e não sobrescrevem os resultados completos. Serve só para verificar que tudo roda; **os números não têm valor como resultado**.
+
+```bash
+export QUICK=1
+python -m src.classical.train
+python -m src.deep.train --model simplecnn --head reg
+python -m src.deep.train --model mobilenet --head reg
+python -m src.deep.train --model mobilenet --head dex
+python -m src.eval.evaluate && python -m src.eval.benchmark
+unset QUICK
+```
+
+Tempo medido: ~3 min de treino para os 15 modelos, mais ~2 min de avaliação.
+
+### 13.6 Treinos completos
+
+Os treinos completos levam horas em CPU e devem rodar numa sessão que não caia (`tmux`, `screen` ou `nohup`). Estimativas nesta máquina:
+
+| Etapa | Tempo estimado |
+|---|---|
+| `src.classical.train` (A1–A6, grades completas) | ~45–60 min; o SVM é monothread, então pode rodar em paralelo com a B1 |
+| B1 (até 30 épocas) | ~1–1h40 |
+| B2-reg e B2-dex (3 + até 20 épocas cada) | ~30–40 min cada |
+
+Exemplo, com A e B1 em paralelo:
+
+```bash
+tmux new -s treino
+OMP_NUM_THREADS=4 python -u -m src.classical.train > reports/results/train_classical.out 2>&1 &
+python -u -m src.deep.train --model simplecnn --head reg > reports/results/train_B1.out 2>&1
+wait
+python -u -m src.deep.train --model mobilenet --head reg --threads 12 > reports/results/train_B2-reg.out 2>&1
+python -u -m src.deep.train --model mobilenet --head dex --threads 12 > reports/results/train_B2-dex.out 2>&1
+python -m src.eval.evaluate && python -m src.eval.benchmark
+```
+
+Para rodar em outra máquina sem refazer o download, basta copiar `data/processed/` (metadata + `faces128/` + `features/`, 1,5 GB) e `models/face_detection_yunet_2026may.onnx`. Os treinos e o `evaluate` só usam isso. O `benchmark` mede também a detecção nas imagens originais, então precisa de `data/raw/imdb_crop/` e `data/raw/lagenda/images/`.
+
 ---
 
 ## 14. Checklist de implementação
 
+Legenda: [x] feito e executado com os dados reais; [~] código pronto e testado no modo rápido, falta a execução completa; [ ] não feito.
+
 **Etapa 0: ambiente**
-- [ ] Criar `.venv`, instalar o PyTorch para CPU e o `requirements.txt`
-- [ ] Criar a estrutura de pastas e o `.gitignore`
-- [ ] Baixar o `face_detection_yunet_2026may.onnx` para `models/` e testar o `FaceAligner` numa foto qualquer
+- [x] Criar `.venv`, instalar o PyTorch para CPU e o `requirements.txt`
+- [x] Criar a estrutura de pastas e o `.gitignore`
+- [x] Baixar o `face_detection_yunet_2026may.onnx` para `models/` e testar o `FaceAligner`
 
 **Etapa 1: dados**
-- [ ] CSVs do IMDB-clean
-- [ ] `imdb_crop.tar` + `imdb.mat`
-- [ ] `lagenda_annotation.csv` + `lagenda_benchmark_images.zip`; conferir os nomes dentro do zip contra `img_name`
+- [x] CSVs do IMDB-clean
+- [x] `imdb_crop.tar` + `imdb.mat` (via `imdb_meta.tar`)
+- [x] `lagenda_annotation.csv`; imagens dos espelhos no Hugging Face no lugar do zip (§4.7)
 
 **Etapa 2: metadados, amostragem e divisão**
-- [ ] `build_metadata.py`: unificar colunas; filtrar o LAGENDA (`age != -1`, `face_x0 != -1`); filtro de IoU do IMDB; largura do rosto ≥ 40 px
-- [ ] Análise exploratória: histograma de idades por fonte, % de menores, gênero
-- [ ] `sample_split.py`: cotas, `StratifiedGroupKFold`, conferir proporções e ausência de vazamento
-- [ ] Congelar `metadata.csv` e salvar `splits.csv`
+- [x] `build_metadata.py`: unificar colunas; filtrar o LAGENDA (`age != -1`, `face_x0 != -1`); filtro de IoU do IMDB; largura do rosto ≥ 40 px
+- [x] Análise exploratória: histograma de idades por fonte, % de menores, gênero (`eda.py`)
+- [x] `sample_split.py`: cotas, `StratifiedGroupKFold`, conferir proporções e ausência de vazamento
+- [x] Congelar `metadata.csv` e salvar `splits.csv`
 
 **Etapa 3: pré-processamento**
-- [ ] `preprocess_faces.py` (LAGENDA lido do zip, região 2×; IMDB pelo maior rosto)
-- [ ] Mosaico de controle de qualidade e taxa de descarte por fonte e idade
+- [x] `preprocess_faces.py` (LAGENDA com região 2×; IMDB pelo maior rosto)
+- [x] Mosaico de controle de qualidade e taxa de descarte por fonte e idade
 
 **Etapa 4: avaliação comum**
-- [ ] `metrics.py` e `evaluate.py` (tabelas + figuras de §8.4)
-- [ ] Baselines triviais (idade média e classe majoritária)
+- [x] `metrics.py` e `evaluate.py` (tabelas + figuras de §8.4)
+- [x] Baselines triviais (idade média e classe majoritária)
 
 **Etapa 5: Solução A**
-- [ ] Extrair e salvar LBP e HOG; ajustar scaler + PCA no treino
-- [ ] A1–A3 (SVR + SVC) e escolha da característica; A4 (RF) e A5 (k-NN)
-- [ ] Predições no formato comum
-- [ ] (extra) A6 Gabor, A7 geométricas
+- [x] Extrair e salvar LBP, HOG e Gabor
+- [~] Scaler + PCA no treino; A1–A3 (SVR + SVC) e escolha da característica; A4 (RF) e A5 (k-NN)
+- [~] Predições no formato comum
+- [~] (extra) A6 Gabor
+- [ ] (extra) A7 geométricas
 
 **Etapa 6: Solução B**
-- [ ] `Dataset` + `DataLoader` com augmentation
-- [ ] B1 (CNN do zero), B2-reg e B2-dex (fases 1 e 2)
-- [ ] Curvas de treino e predições no formato comum
+- [x] `Dataset` + `DataLoader` com augmentation
+- [~] B1 (CNN do zero), B2-reg e B2-dex (fases 1 e 2)
+- [~] Curvas de treino e predições no formato comum
 
 **Etapa 7: comparação**
-- [ ] τ_bal e τ_seg na validação; métricas no teste com IC por bootstrap; McNemar
-- [ ] MAE por faixa, aceitação por idade, matrizes de confusão, ROC, exemplos
-- [ ] Viés por gênero e por fonte; subconjunto frontal; (extra) UTKFace
-- [ ] Benchmark de tempo e tamanho
+- [~] τ_bal e τ_seg na validação; métricas no teste com IC por bootstrap; McNemar
+- [~] MAE por faixa, aceitação por idade, matrizes de confusão, ROC, exemplos
+- [~] Viés por gênero e por fonte; subconjunto frontal
+- [ ] (extra) UTKFace
+- [~] Benchmark de tempo e tamanho
 
 **Etapa 8: relatório e demo**
-- [ ] Discussão (§9), ética (§11), cartão do modelo
-- [ ] `predict.py` e slides
+- [ ] Discussão (§9) com os números finais, cartão do modelo
+- [~] `predict.py`
+- [ ] Slides
 
 ---
 
@@ -1379,3 +1521,63 @@ python -m src.predict caminho/da/foto.jpg  # demo
 
 **Disciplina**
 - Programa de Reconhecimento de Padrões (UFSC): <https://www.inf.ufsc.br/~aldo.vw/patrec/programa.html>
+
+**Artigos em `docs/`** (PDFs fora do git)
+- Ren, S. et al. *Out of the box age estimation through facial imagery: A Comprehensive Benchmark of Vision-Language Models vs. out-of-the-box Traditional Architectures*. arXiv:2602.07815v3, 2026.
+- Athar, S. et al. *Facial Age Estimation for Age Fraud Detection in National ID Systems*. arXiv:2609.05638v1, 2026.
+
+---
+
+## 16. Conclusão: a abordagem clássica deu certo?
+
+> **Resposta preliminar: não.** Ela vem do modo rápido (§13.5) e da literatura. O veredito final depende dos treinos completos (§13.6): depois de rodá-los, copie a tabela e o veredito de `reports/results/resultados.md` para §16.2 e revise esta seção.
+
+### 16.1 Critério (fixado antes de olhar o teste)
+
+A Solução A "dá certo" se o **melhor modelo A**, escolhido pela validação, atingir no teste **as duas** condições:
+
+1. **acurácia balanceada ≥ 80%** no limiar τ_bal;
+2. **no máximo 30% de adultos barrados** no ponto de segurança τ_seg (o limiar que deixa passar no máximo 5% dos menores na validação).
+
+A primeira mede se o modelo separa as classes. A segunda mede se ele é **utilizável** como verificação de idade: barrar menores sem barrar a maioria dos adultos. O `evaluate.py` aplica o critério automaticamente.
+
+### 16.2 Resultados
+
+**Treino completo:** *pendente* (preencher com `reports/results/resultados.md`).
+
+**Modo rápido** (2.000 rostos de treino, 1 combinação de hiperparâmetros, 1 época por fase, 500 rostos de teste; números só indicativos):
+
+| Modelo | AUC | Acur. bal. em τ_bal | Adultos barrados em τ_seg | τ_bal |
+|---|---|---|---|---|
+| A3-reg (LBP+HOG → SVR) | 0,766 | 67,2% | 61,2% | 26,8 anos |
+| A6-reg (LBP+HOG+Gabor → SVR), melhor A na validação | 0,749 | 67,2% | 63,9% | 28,4 anos |
+| A4-bin (Random Forest binário) | 0,743 | 69,4% | 67,6% | — |
+| A5-reg (k-NN) | 0,682 | 62,9% | 80,2% | 34,5 anos |
+| B2-reg (MobileNetV3, 1+1 épocas) | 0,815 | 73,7% | 57,0% | 19,8 anos |
+| B2-dex (MobileNetV3, 1+1 épocas), melhor B na validação | 0,827 | 72,9% | 54,5% | — |
+
+Nenhum modelo A chegou perto do critério: a acurácia balanceada ficou ~13 p.p. abaixo dos 80%, e para aceitar no máximo 5% dos menores seria preciso barrar 61–80% dos adultos. A MobileNetV3, mesmo com só duas épocas e 2 mil imagens, já teve AUC maior que todos os modelos clássicos. Mas o teste rápido não permite afirmar diferença significativa na decisão: o McNemar entre A6-reg e B2-dex deu p = 1.
+
+### 16.3 Por que a abordagem clássica não deve dar certo
+
+1. **O sinal perto dos 18 anos é fraco, e as características manuais medem outra coisa.** Entre 16 e 20 anos o crânio já parou de crescer e a pele ainda não envelheceu (§3.4). LBP e HOG captam rugas, poros, barba e contorno do rosto, que separam bem crianças de idosos, mas quase não mudam entre 16 e 20. Em fotos "in the wild", a variação de pose, luz, expressão, maquiagem e compressão nessas mesmas características é maior que a variação por idade.
+2. **Regressão à média.** Os τ_bal dos regressores clássicos ficaram entre 27 e 34 anos (o ideal seria ~18). Os modelos comprimem as previsões para o centro: um rosto de 15 anos e um de 22 recebem idades previstas parecidas, por volta de 25–30. As redes (τ_bal ≈ 20 na B2-reg) comprimem bem menos.
+3. **Perda de informação no PCA.** Com 256 componentes, o PCA guarda só 47,8% da variância do LBP. O resto, muitas vezes micro-textura, é justamente onde estaria a diferença sutil entre um rosto de 17 e um de 19 anos. Sem PCA, porém, o SVM e o k-NN ficam inviáveis (§6.3).
+4. **Ponto de segurança caro.** O critério 2 exige que as distribuições de escore de menores e adultos quase não se sobreponham na cauda. Com AUC ~0,75, a sobreposição é grande, e qualquer limiar que barre 95% dos menores barra também a maioria dos adultos jovens.
+5. **A literatura aponta na mesma direção.**
+   - Ren et al. (2026, `docs/2602.07815v3.pdf`) compararam 34 modelos em 8 bases: a maioria dos modelos especializados **profundos** aceita como adultos de 39% a 100% dos menores no limiar de 18 anos; o melhor deles (MiVOLO) aceita 21,2%. Os métodos com características manuais (AAM, BIF) só aparecem como trabalhos anteriores, já superados.
+   - Athar et al. (2026, `docs/2609.05638v1.pdf`) chegam a 0,4% de adultos barrados com 1% de menores aceitos em τ = 18, mas com um transformer (SwinFace) treinado em 1,45 milhão de rostos. Eles também mostram que o alinhamento por similaridade (o mesmo "warp affine" de 5 pontos usado aqui, §5.3) é um dos principais fatores de qualidade (MAE de 3,77 sem alinhamento contra 2,94 com). Ou seja, nosso pré-processamento já segue a prática deles. O que falta à Solução A é a representação aprendida e a escala de dados.
+6. **Limitação dos nossos dados.** O espelho do LAGENDA tem poucos adolescentes (1.016 rostos de 13–17 anos, §4.7). Isso prejudica as duas soluções, mas pesa mais na clássica, que não aproveita conhecimento prévio do ImageNet.
+
+### 16.4 Onde a clássica ainda tem valor
+
+- É rápida para treinar (segundos a minutos) e para rodar (~7–20 ms por rosto com SVM), e é auditável: o k-NN mostra os rostos parecidos e o Random Forest mostra quais regiões pesam.
+- Serve como **baseline** e como explicação didática do problema: a comparação com B mostra, com números, o ganho de aprender a representação (§9).
+- Pode ajudar como **primeiro filtro** numa zona de incerteza (§3.3): decidir os casos fáceis (crianças pequenas, idosos) e mandar a faixa de 13–25 anos para um modelo neural ou para verificação de documento. Essa é a mesma lógica de triagem que Athar et al. usam (o modelo não decide sozinho; casos duvidosos vão para revisão humana).
+
+### 16.5 Como fechar esta seção depois do treino completo
+
+1. Rodar §13.6 e abrir `reports/results/resultados.md`.
+2. Substituir "pendente" em §16.2 pela tabela do teste e pelo veredito automático ("DEU CERTO" / "NÃO DEU CERTO").
+3. Conferir as hipóteses: se o melhor A ficar abaixo de 80% de acurácia balanceada ou acima de 30% de adultos barrados em τ_seg, a resposta "não" se confirma pelos motivos de §16.3. Se atingir o critério, reescrever a resposta e discutir em que condições (ex.: subconjunto frontal, §8.4).
+4. Usar `aceitacao_por_idade.png` como figura principal: ela mostra onde cada solução erra em torno dos 18 anos.

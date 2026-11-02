@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+/data/
+/models/
+*.npy
+*.npz
+.ipynb_checkpoints/
+# artigos de referência (não redistribuir)
+docs/*.pdf
+# modo rápido (QUICK=1) e saídas de execução
+reports/quick/
+reports/results/*.out
+reports/results/*.done
+# figuras com rostos (podem ser de menores): não versionar (README §11)
+reports/figures/exemplos*
+reports/figures/mosaico*

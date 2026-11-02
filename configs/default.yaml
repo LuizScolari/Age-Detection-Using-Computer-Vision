@@ -1,0 +1,47 @@
+seed: 42
+
+paths:
+  imdb_clean: data/raw/imdb_clean
+  imdb_mat: data/raw/imdb_meta/imdb/imdb.mat
+  imdb_crop: data/raw/imdb_crop
+  lagenda_csv: data/raw/lagenda/lagenda_annotation.csv
+  lagenda_images: data/raw/lagenda/images          # imagens baixadas do espelho no Hugging Face
+  lagenda_mirror_index: data/raw/lagenda/hf_mirror_index.json
+  interim: data/interim
+  metadata: data/processed/metadata.csv
+  faces: data/processed/faces128
+  features: data/processed/features
+  models: models
+  predictions: reports/predictions
+  results: reports/results
+  figures: reports/figures
+
+lagenda_mirrors: [uaebn/lagenda, uaebn/lagenda_split]
+
+sampling:
+  min_face_px: 40
+  imdb_min_iou: 0.5
+  quota: {"0-12": 150, "13-25": 600, "26-100": 100}
+
+split: {n_folds: 7, test_fold: 0, val_fold: 1}
+
+face:
+  size: 128
+  template_scale: 0.75
+  template_shift_y: -0.05
+  yunet: models/face_detection_yunet_2026may.onnx
+
+classical:
+  lbp: {P: 8, R: 1, grid: 8}
+  hog: {cell: 8}
+  pca: [128, 256]
+
+deep:
+  input: 112
+  batch: 64
+  lr_head: 1.0e-3
+  lr_backbone: 1.0e-4
+  patience: 5
+  num_workers: 4
+
+decision: {adult_age: 18, max_minors_accepted: 0.05}
