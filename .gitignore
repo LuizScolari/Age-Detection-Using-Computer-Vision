@@ -15,3 +15,5 @@ reports/results/*.done
 # figuras com rostos (podem ser de menores): não versionar (README §11)
 reports/figures/exemplos*
 reports/figures/mosaico*
+# anotações individuais
+ANOTACOES.md
