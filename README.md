@@ -41,12 +41,12 @@ O repositório já traz **todos os modelos treinados**, o **modelo exportado par
 
 | Pasta | Conteúdo | Tamanho |
 |---|---|---|
-| `models/` | Solução A: `A1`–`A6`, `-bin` (classificador) e `-reg` (idade), cada um com scaler + PCA + modelo em `.joblib`. Solução B: `B1.pt`, `B2-reg.pt` e `B2-dex.pt` (semente 42). Detector `face_detection_yunet_2026may.onnx` | ~470 MB |
-| `demo/models/` | `age.onnx` (B2-dex com pré-processamento e softmax dentro do grafo), `yunet.onnx` e `config.json` (limiares τ) | 85 MB |
+| `models/` | Solução A: `A1`–`A6`, `-bin` (classificador) e `-reg` (idade), cada um com scaler + PCA + modelo em `.joblib`. Solução B: `B1.pt`, `B2-reg.pt`, `B2-dex.pt` (semente 42) e `B2-dex-aj.pt` (pesos ajustados sem retreino, §7.9). Detector `face_detection_yunet_2026may.onnx` | ~555 MB |
+| `demo/models/` | Duas versões da rede, com pré-processamento e softmax dentro do grafo: `age-original.onnx` (B2-dex como saiu do treino, 32 bits) e `age-ajustado.onnx` (B2-dex-aj, pesos ajustados pelo Claude Opus sem retreino, 8 bits, §7.9). Mais `yunet.onnx` e `config.json` (limiares τ e erro médio de cada versão) | 111 MB |
 | `demo/vendor/` | `onnxruntime-web` 1.31.1 (bundle WebGPU + WASM), `three.js` 0.187.0 e a fonte Roboto, copiados do `npm` pelo `make web` | 30 MB |
 | `reports/` | predições de todos os modelos, métricas, limiares (`results/test_metrics.csv`), logs de treino e figuras | 12 MB |
 
-O clone tem ~620 MB. Nenhum arquivo passa de 100 MB, então é git comum, **sem Git LFS**. Os `.pt` de 84 MB geram um aviso do GitHub ("larger than 50 MB") no push, que pode ser ignorado.
+O clone tem ~620 MB (a pasta de trabalho; o histórico do git guarda também o `age.onnx` anterior, de 85 MB). Nenhum arquivo passa de 100 MB, então é git comum, **sem Git LFS**. Os `.pt` de 84 MB geram um aviso do GitHub ("larger than 50 MB") no push, que pode ser ignorado.
 
 Ficam **fora** do repositório: as imagens (`data/`, licença e LGPD, §11), as sementes extras da Solução B (`models/seeds/`, 342 MB, que só servem para refazer a tabela de média ± desvio) e o `demo/node_modules/`.
 
@@ -98,7 +98,7 @@ No Windows (PowerShell), troque `.venv/bin/` por `.venv\Scripts\` (ex.: `.venv\S
 ### 0.5 Como a demo funciona
 
 - `src/web/server.py` serve a pasta `demo/` **só em 127.0.0.1** (não aceita conexões de outras máquinas) e expõe `POST /api/classical`.
-- No navegador, o YuNet detecta o rosto, a página alinha pelos 5 pontos e o `age.onnx` (B2-dex) roda com `onnxruntime-web`. A foto **não sai do navegador**.
+- No navegador, o YuNet detecta o rosto, a página alinha pelos 5 pontos e a rede roda com `onnxruntime-web`. No modo **Rede neural** dá para escolher a versão: **Original** (B2-dex como saiu do treino, 88 MB) ou **Ajustada pelo Claude Opus** (pesos ajustados sem retreino e guardados em 8 bits, 23 MB, §7.9). No modo **Comparar**, a versão escolhida é comparada com a clássica. A foto **não sai do navegador**.
 - No modo **Clássica** ou **Comparar**, o navegador envia ao servidor local apenas o rosto alinhado de 128×128. O servidor roda A6-bin (decisão) e A6-reg (idade) e não salva nada. O resultado é idêntico ao do `src.predict`.
 - O fundo animado é um shader de `three.js` (manchas que fluem e orbitam, na cor da última decisão) em resolução reduzida e a ~30 quadros/s. As caixas são de "vidro líquido" (`backdrop-filter` moderado, borda iluminada e luz fixa vinda do alto); com "reduzir transparência" no sistema, ficam opacas. Sem WebGL, fica um gradiente em CSS; com "reduzir movimento" no sistema, um quadro parado. O layout cabe numa tela sem rolagem.
 - Servir `demo/` com qualquer servidor estático (ex.: `python -m http.server -d demo`) também funciona, mas só no modo rede neural: os botões da abordagem clássica ficam desativados.
@@ -1106,6 +1106,37 @@ Uma semente das três redes leva ~26 min; as 3 sementes, ~1h18. A fase 2 do DINO
 - Não implementado: fine-tuning total (fase 3), Grad-CAM.
 - **GPU:** `src.deep.train` usa CUDA automaticamente quando disponível (`--device cpu` força a CPU). Os workers do `DataLoader` usam `fork` no Linux para compartilhar as imagens decodificadas (o padrão do Python 3.14, `forkserver`, copiaria ~1 GB por worker).
 
+### 7.9 Ajustes do Claude Opus nos pesos do modelo (sem retreino) e compressão
+
+> **Autoria e uso de IA.** Os ajustes desta seção foram **propostos, implementados e executados pelo Claude Opus 5.5** (modelo de IA da Anthropic, usado como assistente de programação no Claude Code), a pedido do grupo, que pediu para a IA "ajustar os pesos do DINOv2 sem retreinar para ele ficar menor e melhor". O código (`src/deep/weight_surgery.py`, opção `--int8` de `src/web/export.py`), as escolhas de operações e os números abaixo vêm dessa sessão; a decisão de incluir o resultado no trabalho foi do grupo. Isso faz parte da **declaração de uso de IA generativa** do trabalho. O modelo resultante aparece na demo como **"Ajustada pelo Claude Opus"**, ao lado da versão **"Original"**.
+
+Depois do treino, testamos se dava para **melhorar e encolher o B2-dex mexendo diretamente nos pesos, sem nenhuma época a mais**. Mudar valores "à mão", um a um, não funciona: são ~22 M de números e nenhum tem significado isolado. O que funciona são operações matemáticas sobre o conjunto dos pesos, cada uma escolhida **só na validação** (critério: maior AUC de P(≥ 18) sem piorar o MAE além de 0,02 ano, ou o contrário). O teste rodou uma vez, no fim. Código: `src/deep/weight_surgery.py`; tabela completa: `reports/results/ajuste_pesos.csv`.
+
+| Operação nos pesos | O que faz | Resultado na validação |
+|---|---|---|
+| **Média uniforme das 3 sementes** ("model soup") | soma os pesos das sementes 42, 43 e 44 e divide por 3 | **quebra a rede**: AUC 0,935 → 0,876, MAE 4,9 → 15,0 anos. As cabeças novas partiram de sorteios diferentes, então as redes não estão "alinhadas" e a média cai fora delas. A versão gulosa (só entra quem melhora a validação) ficou com uma semente só |
+| **Melhor semente na validação** | troca a semente 42 pela 44 | AUC 0,9351 → 0,9390; MAE 4,92 → 4,85 |
+| **WiSE-FT** (interpolar com o DINOv2 original) | backbone = α·ajustado + (1 − α)·pré-treino, α ∈ {0,97 … 0,8} | melhor em α = 0,9: AUC 0,9407, MAE 4,82. Recuar mais (α = 0,8) melhora o AUC, mas piora a idade |
+| **Reescrita da última camada** | W′ = W/T e b′ᵢ = bᵢ/T + β·i (T: temperatura; β: inclina a distribuição de idades) | T = 1,5 e β = −0,01: AUC 0,9410, MAE 4,82 |
+| **Quantização em 8 bits** (`onnxruntime`, dinâmica) | pesos das camadas lineares em int8; τ recalibrados na validação com a saída quantizada | arquivo 88 → **23 MB**, mesmo AUC |
+
+**No teste, pelo mesmo caminho da demo (ONNX, rosto 128 px):**
+
+| | B2-dex (demo anterior) | B2-dex-aj, 8 bits (demo atual) |
+|---|---|---|
+| Tamanho do `age.onnx` | 88 MB | **23 MB** |
+| Tempo por rosto (CPU, onnxruntime) | 8,2 ms | **5,6 ms** |
+| AUC | 0,941 | **0,946** |
+| Acurácia balanceada (τ_bal) | 85,0% | **85,5%** |
+| Decididos na decisão em três saídas | 72,8% | **75,3%** |
+| Menores aceitos / adultos barrados (três saídas) | 3,5% / 4,6% | 3,5% / 4,7% |
+| Acerto entre os decididos | 94,0% | 94,2% |
+| MAE | 5,13 | 5,12 |
+
+McNemar na decisão binária (τ_bal): 247 rostos corrigidos contra 109 que pioraram, p = 2e-13. O ganho é **modesto, mas real**, e veio quase todo de escolher a melhor semente e recuar 10% em direção ao pré-treino; a reescrita da última camada quase não mudou nada. A quantização custa pouco em média, mas mexe nos casos de borda: contra o PyTorch, |Δ idade| médio de 1,1 ano (máx. 12 anos num rosto) e mesma decisão em 97,3% das imagens originais (era 99,3% em 32 bits).
+
+As tabelas oficiais (§8.3, §16) continuam com o **B2-dex (semente 42)**, que é o resultado do protocolo de treino; o **B2-dex-aj** (`models/B2-dex-aj.pt`) é um pós-processamento feito pelo Claude Opus. **Na demo, as duas versões ficam disponíveis** no modo Rede neural (seletor "Versão da rede"): a página abre na ajustada (23 MB) e carrega a original (88 MB) só quando ela é escolhida; a escolha fica salva no navegador. Para regerar: `python -m src.deep.weight_surgery` (precisa de `models/seeds/` e `data/processed/`, que não estão no repositório) e `python -m src.web.export --model B2-dex-aj --int8`.
+
 ---
 
 ## 8. Avaliação e comparação
@@ -1456,12 +1487,13 @@ Age-Detection-Using-Computer-Vision/
 │   ├── deep/
 │   │   ├── dataset.py            # Dataset + transforms
 │   │   ├── models.py             # SimpleCNN, DINOv2, DEX
-│   │   └── train.py              # fases, early stopping, logs
+│   │   ├── train.py              # fases, early stopping, logs
+│   │   └── weight_surgery.py     # ajustes do Claude Opus nos pesos do B2-dex, sem retreino (§7.9)
 │   ├── eval/
 │   │   ├── evaluate.py           # predictions/*.csv -> tabelas e figuras
 │   │   └── benchmark.py          # tempo de inferência e tamanho
 │   ├── web/
-│   │   ├── export.py             # melhor B -> demo/models/age.onnx, com conferência de equivalência
+│   │   ├── export.py             # B -> demo/models/age-<versão>.onnx (opcional: 8 bits), com conferência de equivalência
 │   │   ├── reference.py          # pipeline do app.js replicado em NumPy (conferência)
 │   │   └── server.py             # serve demo/ em 127.0.0.1 + POST /api/classical (Solução A)
 │   └── predict.py                # demo: foto -> idade estimada + decisão
@@ -1599,7 +1631,7 @@ A pasta `demo/` é a interface da demo: minimalista, com Roboto, área para solt
 
 ```bash
 make serve-demo   # http://localhost:8000 (python -m src.web.server); basta isso, tudo já está no repositório
-make web          # só para regerar: npm ci + copia ORT, three e Roboto para demo/vendor/ + exporta o melhor B para demo/models/ e confere a equivalência
+make web          # só para regerar: npm ci + copia ORT, three e Roboto para demo/vendor/ + exporta as duas versões da rede (original e ajustada pelo Claude Opus, §7.9) para demo/models/ e confere a equivalência
 ```
 
 - `src/web/export.py` coloca o redimensionamento, a normalização e o softmax **dentro** do grafo ONNX, e confere (1) ONNX vs. PyTorch nos rostos de teste (|Δ idade| médio 0,17 ano) e (2) o pipeline da demo vs. o do treino nas imagens originais (mesma decisão em 99,3%; `src/web/reference.py` replica em NumPy a lógica do `app.js`).

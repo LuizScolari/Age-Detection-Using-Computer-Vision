@@ -144,6 +144,12 @@ html.theming, html.theming * { transition: background-color 400ms ease, color 40
 .seg:hover:not(:disabled):not([aria-checked="true"]) { color: var(--fg); }
 .seg[aria-checked="true"] { color: var(--seg-on-fg); }
 .seg:disabled { opacity: 0.4; cursor: default; }
+.variant { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: none; }
+.variant-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.vchip { border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); background: transparent; color: var(--seg-off);
+  padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500; cursor: pointer; transition: background-color 200ms, color 200ms, border-color 200ms; }
+.vchip:hover { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 35%, transparent); }
+.vchip[aria-checked="true"] { background: var(--seg-on); border-color: var(--seg-on-line); color: var(--seg-on-fg); }
 .note { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
 
 .results { display: flex; flex-direction: column; }

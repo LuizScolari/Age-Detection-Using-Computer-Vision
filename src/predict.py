@@ -28,7 +28,7 @@ def run_model(name, face, cfg):
         if b["task"] == "reg":
             return float(b["model"].predict(z)[0]), None
         return None, float(score_of(b["model"], "bin", z)[0])
-    head = "dex" if name.endswith("dex") else "reg"
+    head = "dex" if "-dex" in name else "reg"
     model = build_model(name, pretrained=False, cfg=cfg)
     model.load_state_dict(torch.load(cfg["paths"]["models"] / f"{name}.pt", map_location="cpu"))
     model.eval()

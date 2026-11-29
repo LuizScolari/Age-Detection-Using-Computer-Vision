@@ -1,15 +1,34 @@
 {
-  "model": "B2-dex",
-  "description": "DINOv2 ViT-S/14 + DEX",
-  "score": "p_adult",
-  "tau_inf": 0.4495,
-  "tau_seg": 0.883,
-  "tau_bal": 0.7418,
-  "mae": 5.12,
-  "model_mb": 88.451795,
   "face": {
     "size": 128,
     "template_scale": 0.75,
     "template_shift_y": -0.05
+  },
+  "default": "ajustado",
+  "models": {
+    "original": {
+      "model": "B2-dex",
+      "score": "p_adult",
+      "tau_inf": 0.4495,
+      "tau_seg": 0.883,
+      "tau_bal": 0.7418,
+      "mae": 5.12,
+      "model_mb": 88.451795,
+      "file": "age-original.onnx",
+      "label": "Original",
+      "description": "DINOv2 ViT-S/14 + DEX, como saiu do treino (32 bits)"
+    },
+    "ajustado": {
+      "model": "B2-dex-aj",
+      "score": "p_adult",
+      "tau_inf": 0.5247953933477402,
+      "tau_seg": 0.8762476824522019,
+      "tau_bal": 0.6794463777542115,
+      "mae": 5.12,
+      "model_mb": 23.230311,
+      "file": "age-ajustado.onnx",
+      "label": "Ajustada pelo Claude Opus",
+      "description": "DINOv2 ViT-S/14 + DEX, pesos ajustados pelo Claude Opus sem retreino (8 bits)"
+    }
   }
 }

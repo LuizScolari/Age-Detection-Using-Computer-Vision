@@ -9,7 +9,17 @@ ort.env.wasm.numThreads = 1;                    // sem cross-origin isolation, t
 
 const $ = (id) => document.getElementById(id);
 const ARCFACE = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
-let cfg, yunet, ageModel, backend, template, classical = null, requestsAtReady = 0;
+let cfg, yunet, backend, template, classical = null, requestsAtReady = 0;
+// Rede neural em duas versões (demo/models/config.json): "original" (B2-dex como saiu do treino, 32 bits) e
+// "ajustado" (pesos ajustados pelo Claude Opus sem retreino e guardados em 8 bits, README §7.9).
+// A versão escolhida é carregada sob demanda e fica em memória.
+const ageModels = {};
+let variant = null;
+const neural = () => cfg.models[variant];
+async function ageModel(v = variant) {
+  if (!ageModels[v]) ageModels[v] = session(`./models/${cfg.models[v].file}`);
+  return (await ageModels[v])[0];
+}
 let mode = "B", lastFace = null;
 const fmt1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fmt0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
@@ -36,8 +46,12 @@ async function init() {
     template = makeTemplate(cfg.face.size, cfg.face.template_scale, cfg.face.template_shift_y);
     $("status").textContent = "Carregando o detector…";
     [yunet] = await session("./models/yunet.onnx");
-    $("status").textContent = `Carregando a rede (${cfg.model_mb.toFixed(0)} MB)…`;
-    [ageModel, backend] = await session("./models/age.onnx");
+    let saved = null;
+    try { saved = localStorage.getItem("versao-rede"); } catch { /* modo privado */ }
+    variant = saved && saved in cfg.models ? saved : cfg.default;
+    $("status").textContent = `Carregando a rede (${neural().model_mb.toFixed(0)} MB)…`;
+    ageModels[variant] = session(`./models/${neural().file}`);
+    [, backend] = await ageModels[variant];
     const be = backend === "webgpu" ? "WebGPU" : "CPU (WASM)";
     $("backend").textContent = `Rede neural em ${be}`;
     $("where-b").textContent = be;
@@ -53,6 +67,11 @@ async function init() {
     $("status").textContent = "Pronto.";
     $("status").classList.remove("loading");
     for (const b of document.querySelectorAll("#file, #camera")) b.disabled = false;
+    for (const b of document.querySelectorAll(".vchip")) {
+      b.textContent = cfg.models[b.dataset.variant].label;
+      b.title = cfg.models[b.dataset.variant].description;
+      b.setAttribute("aria-checked", String(b.dataset.variant === variant));
+    }
     setMode("B");
   } catch (e) {
     $("status").classList.remove("loading");
@@ -149,10 +168,11 @@ function rgbPlanes(face) {
 }
 
 async function runNeural(face) {                                         // RGB, 0–255, NCHW (o resto está no grafo)
+  const m = neural(), model = await ageModel();
   const t = performance.now();
-  const out = await ageModel.run({ face: new ort.Tensor("float32", rgbPlanes(face), [1, 3, face.height, face.width]) });
+  const out = await model.run({ face: new ort.Tensor("float32", rgbPlanes(face), [1, 3, face.height, face.width]) });
   return { age: out.age.data[0], p: out.p_adult.data[0], ms: performance.now() - t,
-           name: `Rede neural · ${cfg.model}`, detail: cfg.description, mae: cfg.mae, score: cfg.score, tau_inf: cfg.tau_inf, tau_seg: cfg.tau_seg };
+           name: `Rede neural · ${m.label}`, detail: m.description, mae: m.mae, score: m.score, tau_inf: m.tau_inf, tau_seg: m.tau_seg };
 }
 
 async function runClassical(face) {                                      // recorte RGB 128x128 -> servidor local
@@ -312,7 +332,7 @@ async function analyze(source, w, h, live = false) {      // devolve os resultad
 
 // ------------------------------------------------------------------ entradas
 const HELP = {
-  B: () => `${cfg.description}, rodando neste navegador.`,
+  B: () => `${neural().description}, rodando neste navegador.`,
   A: () => `${classical.description}, no servidor Python deste computador.`,
   AB: () => "As duas soluções sobre o mesmo rosto.",
 };
@@ -323,11 +343,27 @@ function setMode(m) {
   const ind = document.querySelector(".seg-indicator");
   if (ind) ind.style.transform = `translateX(${segs.findIndex((b) => b.dataset.mode === m) * 100}%)`;
   $("mode-help").textContent = HELP[m]();
+  $("variant").hidden = !m.includes("B");
   if (stream) frames = [];                                               // câmera: recomeça a coleta no novo modo
   else if (finalFaces.length) finalize(finalFaces);                      // estimativa final: refaz com os mesmos quadros
   else if (lastFace) evaluate(lastFace);
 }
 for (const b of document.querySelectorAll(".seg")) b.addEventListener("click", () => setMode(b.dataset.mode));
+
+async function setVariant(v) {                                           // Original | Ajustada pelo Claude Opus
+  variant = v;
+  try { localStorage.setItem("versao-rede", v); } catch { /* modo privado */ }
+  for (const b of document.querySelectorAll(".vchip")) b.setAttribute("aria-checked", String(b.dataset.variant === v));
+  if (!ageModels[v]) {
+    $("status").textContent = `Carregando a versão "${neural().label}" (${neural().model_mb.toFixed(0)} MB)…`;
+    $("status").classList.add("loading");
+    await ageModel(v);
+    $("status").classList.remove("loading");
+    $("status").textContent = "Pronto.";
+  }
+  setMode(mode);                                                         // reavalia o rosto atual com a nova versão
+}
+for (const b of document.querySelectorAll(".vchip")) b.addEventListener("click", () => { if (variant !== b.dataset.variant) setVariant(b.dataset.variant); });
 
 async function openFile(f) {
   if (!f || !f.type.startsWith("image/") || $("file").disabled) return;

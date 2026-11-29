@@ -1,0 +1,12 @@
+variante,val_auc,val_MAE,test_auc,test_MAE,escolhida
+B2-dex (semente 42),0.9351,4.9168,0.9408,5.1219,False
+semente 43,0.9367,4.8645,0.9427,5.0389,False
+semente 44,0.9390,4.8499,0.9445,5.0558,False
+"média uniforme (42, 43, 44)",0.8759,15.0148,0.8962,15.1788,False
+melhor semente na validação (44),0.9390,4.8499,0.9445,5.0558,False
+melhor semente na validação (44) + WiSE-FT α=0.97,0.9396,4.8341,0.9446,5.0410,False
+melhor semente na validação (44) + WiSE-FT α=0.95,0.9399,4.8260,0.9446,5.0335,False
+melhor semente na validação (44) + WiSE-FT α=0.9,0.9407,4.8234,0.9445,5.0254,False
+melhor semente na validação (44) + WiSE-FT α=0.85,0.9412,4.8442,0.9443,5.0345,False
+melhor semente na validação (44) + WiSE-FT α=0.8,0.9416,4.8862,0.9440,5.0621,False
+"melhor semente na validação (44) + WiSE-FT α=0.9 + última camada (T=1.5, β=-0.010)",0.9410,4.8202,0.9453,5.0196,True

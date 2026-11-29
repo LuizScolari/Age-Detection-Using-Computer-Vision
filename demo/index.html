@@ -59,6 +59,11 @@
         <button role="radio" class="seg" data-mode="A" aria-checked="false">Clássica</button>
         <button role="radio" class="seg" data-mode="AB" aria-checked="false">Comparar</button>
       </div>
+      <div id="variant" class="variant" role="radiogroup" aria-label="Versão da rede neural">
+        <span class="variant-label">Versão da rede</span>
+        <button role="radio" class="vchip" data-variant="original" aria-checked="false">Original</button>
+        <button role="radio" class="vchip" data-variant="ajustado" aria-checked="true">Ajustada pelo Claude Opus</button>
+      </div>
       <p id="mode-help" class="note">—</p>
       <div id="results" class="results" aria-live="polite"></div>
       <p id="empty" class="empty">O resultado aparece aqui.</p>
