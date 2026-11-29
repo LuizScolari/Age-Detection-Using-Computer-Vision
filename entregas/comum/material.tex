@@ -1,0 +1,189 @@
+% Tema Material Design 2 compartilhado pelos slides, pelo relatório e pelo pôster.
+% Uso, no preâmbulo de cada documento (compilado com LuaLaTeX a partir da pasta dele):
+%   \newcommand{\FontesDir}{../fontes/}
+%   \input{../comum/material.tex}
+% Cada documento ajusta a escala dos elementos com \setlength{\mdArc}{...} etc.
+
+\RequirePackage{fontspec}
+\RequirePackage{xcolor}
+\RequirePackage{etoolbox}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds,shapes.misc}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{qrcode}
+
+% ------------------------------------------------------------------ fontes (Roboto em todo texto)
+\defaultfontfeatures{Ligatures=TeX}
+\setmainfont{Roboto}[Path=\FontesDir, Extension=.ttf, UprightFont=*-Regular, ItalicFont=*-Italic,
+  BoldFont=*-Bold, BoldItalicFont=*-BoldItalic,
+  FontFace={mb}{n}{Font=*-Medium}, FontFace={mb}{it}{Font=*-MediumItalic},
+  FontFace={l}{n}{Font=*-Light}, FontFace={l}{it}{Font=*-LightItalic}, FontFace={k}{n}{Font=*-Black}]
+\setsansfont{Roboto}[Path=\FontesDir, Extension=.ttf, UprightFont=*-Regular, ItalicFont=*-Italic,
+  BoldFont=*-Bold, BoldItalicFont=*-BoldItalic,
+  FontFace={mb}{n}{Font=*-Medium}, FontFace={mb}{it}{Font=*-MediumItalic},
+  FontFace={l}{n}{Font=*-Light}, FontFace={l}{it}{Font=*-LightItalic}, FontFace={k}{n}{Font=*-Black}]
+\setmonofont{RobotoCondensed}[Path=\FontesDir, Extension=.ttf, UprightFont=*-Regular, ItalicFont=*-Italic,
+  BoldFont=*-Bold, Scale=0.95]
+\newfontfamily\RobotoCondensada{RobotoCondensed}[Path=\FontesDir, Extension=.ttf, UprightFont=*-Regular,
+  ItalicFont=*-Italic, BoldFont=*-Bold]
+\newfontfamily\IconesMaterial{MaterialIcons-Regular}[Path=\FontesDir, Extension=.ttf]
+\newcommand{\medio}{\fontseries{mb}\selectfont}     % Roboto Medium (títulos H6, botões, cabeçalhos de tabela)
+\newcommand{\leve}{\fontseries{l}\selectfont}       % Roboto Light (títulos grandes H1–H3)
+\newcommand{\pesado}{\fontseries{k}\selectfont}     % Roboto Black (números de destaque)
+\DeclareRobustCommand{\textmedio}[1]{{\medio #1}}
+
+% Fórmulas em modo texto (sem fonte matemática): a Roboto tem τ, Σ, ≥, ≤, ±, ·, α, θ e ŷ,
+% então tudo continua em Roboto. Não usar $...$ nos documentos.
+\newcommand{\sub}[1]{\textsubscript{#1}}
+\newcommand{\sups}[1]{\textsuperscript{#1}}
+
+% ------------------------------------------------------------------ ícones (Material Icons, Apache 2.0)
+\newcommand{\icone}[1]{{\IconesMaterial\fontseries{m}\fontshape{n}\selectfont\char"#1\relax}}
+\newcommand{\iRosto}{\icone{E87C}}        % face
+\newcommand{\iEscola}{\icone{E80C}}       % school
+\newcommand{\iCodigo}{\icone{E86F}}       % code
+\newcommand{\iDados}{\icone{F8EE}}        % dataset
+\newcommand{\iMemoria}{\icone{E322}}      % memory
+\newcommand{\iVelocidade}{\icone{E9E4}}   % speed
+\newcommand{\iAviso}{\icone{E002}}        % warning
+\newcommand{\iOk}{\icone{E86C}}           % check_circle
+\newcommand{\iFalha}{\icone{E5C9}}        % cancel
+\newcommand{\iAjuda}{\icone{E887}}        % help
+\newcommand{\iOlho}{\icone{E8F4}}         % visibility
+\newcommand{\iLei}{\icone{E90E}}          % gavel
+\newcommand{\iRede}{\icone{EA4A}}         % psychology
+\newcommand{\iInsights}{\icone{F092}}     % insights
+\newcommand{\iAjuste}{\icone{E429}}       % tune
+\newcommand{\iCamera}{\icone{E412}}       % photo_camera
+\newcommand{\iPessoas}{\icone{F233}}      % groups
+\newcommand{\iPolitica}{\icone{EA17}}     % policy
+\newcommand{\iPrivacidade}{\icone{F0DC}}  % privacy_tip
+\newcommand{\iCiencia}{\icone{EA4B}}      % science
+\newcommand{\iIA}{\icone{E65F}}           % auto_awesome
+\newcommand{\iLink}{\icone{E157}}         % link
+\newcommand{\iArtigo}{\icone{EF42}}       % article
+\newcommand{\iVideo}{\icone{F06A}}        % smart_display
+\newcommand{\iSlides}{\icone{E41B}}       % slideshow
+\newcommand{\iTextura}{\icone{E421}}      % texture
+\newcommand{\iGrade}{\icone{E3EC}}        % grid_on
+\newcommand{\iGrafico}{\icone{E26B}}      % bar_chart
+\newcommand{\iLinha}{\icone{E6E1}}        % show_chart
+\newcommand{\iBalanca}{\icone{EAF6}}      % balance
+\newcommand{\iVerificado}{\icone{E8E8}}   % verified_user
+\newcommand{\iIdeia}{\icone{E0F0}}        % lightbulb
+\newcommand{\iChecagem}{\icone{F0C5}}     % fact_check
+\newcommand{\iRegua}{\icone{F1C2}}        % rule
+\newcommand{\iTreino}{\icone{F0CF}}       % model_training
+\newcommand{\iRaio}{\icone{EA0B}}         % bolt
+\newcommand{\iComprimir}{\icone{E94D}}    % compress
+\newcommand{\iRecorte}{\icone{E3C2}}      % crop_free
+\newcommand{\iDocumento}{\icone{EA67}}    % badge
+\newcommand{\iPendente}{\icone{EF64}}     % pending
+\newcommand{\iLivro}{\icone{EA19}}        % menu_book
+\newcommand{\iWeb}{\icone{E051}}          % web
+\newcommand{\iSeguranca}{\icone{E32A}}    % security
+\newcommand{\iSeta}{\icone{E5C8}}         % arrow_forward
+\newcommand{\iComparar}{\icone{E915}}     % compare_arrows
+\newcommand{\iCalculo}{\icone{EA5F}}      % calculate
+\newcommand{\iTempo}{\icone{E425}}        % timer
+\newcommand{\iBusca}{\icone{E8B6}}        % search
+\newcommand{\iGenero}{\icone{E63D}}       % wc
+\newcommand{\iDezoito}{\icone{F8FD}}      % 18_up_rating
+\newcommand{\iBloqueio}{\icone{E14B}}     % block
+\newcommand{\iDescricao}{\icone{E873}}    % description
+\newcommand{\iNotebook}{\icone{E31E}}     % laptop
+\newcommand{\iOffline}{\icone{E2C1}}      % cloud_off
+\newcommand{\iCadeado}{\icone{E897}}      % lock
+\newcommand{\iBandeira}{\icone{E153}}     % flag
+\newcommand{\iCamadas}{\icone{E53B}}      % layers
+\newcommand{\iArvore}{\icone{E97A}}       % account_tree
+\newcommand{\iAnalise}{\icone{E4FC}}      % query_stats
+\newcommand{\iPessoa}{\icone{E7FD}}       % person
+\newcommand{\iInfo}{\icone{E88E}}         % info
+\newcommand{\iBiblioteca}{\icone{E02F}}   % library_books
+\newcommand{\iImagem}{\icone{E3F4}}       % image
+\newcommand{\iRelatorio}{\icone{E160}}    % report
+
+% ------------------------------------------------------------------ cores (paleta do Material Design 2)
+% Tema: primária Indigo 500, secundária Teal 500 (com variantes da mesma paleta).
+\definecolor{mdPrimaria}{HTML}{3F51B5}        % Indigo 500
+\definecolor{mdPrimariaEscura}{HTML}{283593}  % Indigo 800
+\definecolor{mdPrimaria900}{HTML}{1A237E}     % Indigo 900
+\definecolor{mdPrimariaClara}{HTML}{7986CB}   % Indigo 300
+\definecolor{mdPrimaria100}{HTML}{C5CAE9}     % Indigo 100
+\definecolor{mdPrimaria50}{HTML}{E8EAF6}      % Indigo 50
+\definecolor{mdSecundaria}{HTML}{009688}      % Teal 500
+\definecolor{mdSecundariaEscura}{HTML}{00796B}% Teal 700
+\definecolor{mdSecundaria100}{HTML}{B2DFDB}   % Teal 100
+\definecolor{mdSecundaria50}{HTML}{E0F2F1}    % Teal 50
+\definecolor{mdFundo}{HTML}{F5F5F5}           % Grey 100 (fundo atrás dos cartões)
+\definecolor{mdSuperficie}{HTML}{FFFFFF}
+\definecolor{mdTexto}{HTML}{212121}           % ênfase alta (preto 87%)
+\definecolor{mdTexto2}{HTML}{616161}          % ênfase média
+\definecolor{mdTexto3}{HTML}{9E9E9E}          % ênfase baixa
+\definecolor{mdDivisor}{HTML}{E0E0E0}         % Grey 300
+\definecolor{mdErro}{HTML}{B00020}            % cor de erro do tema base do Material
+% cores dos dados: as mesmas dos gráficos (gerar_figuras.py)
+\definecolor{solA}{HTML}{F4511E}              % Deep Orange 600: Solução A (clássica)
+\definecolor{solATexto}{HTML}{BF360C}         % Deep Orange 900: texto sobre branco
+\definecolor{solA50}{HTML}{FBE9E7}            % Deep Orange 50
+\definecolor{solB}{HTML}{3F51B5}              % Indigo 500: Solução B (B2-dex)
+\definecolor{solB50}{HTML}{E8EAF6}
+\definecolor{corB1}{HTML}{039BE5}             % Light Blue 600: B1
+\definecolor{decMaior}{HTML}{00897B}          % Teal 600
+\definecolor{decMenor}{HTML}{FF8F00}          % Amber 800
+\definecolor{decMenorTexto}{HTML}{E65100}     % Orange 900 (texto)
+\definecolor{decInconc}{HTML}{E0E0E0}         % Grey 300
+
+% ------------------------------------------------------------------ medidas (cada documento ajusta)
+\newlength{\mdArc}\setlength{\mdArc}{1.2mm}       % raio dos cantos (4 dp)
+\newlength{\mdPad}\setlength{\mdPad}{3mm}         % respiro interno (16 dp)
+\newlength{\mdSombra}\setlength{\mdSombra}{0.5mm} % deslocamento da sombra (elevação 1–2 dp)
+\newlength{\mdChipAlt}\setlength{\mdChipAlt}{1.3em}
+
+% ------------------------------------------------------------------ componentes
+% Cartão (card) com elevação: superfície branca, cantos de 4 dp e sombra difusa.
+\tcbset{
+  md cartao/.style={enhanced, colback=mdSuperficie, colframe=mdSuperficie, boxrule=0pt, arc=\mdArc,
+    left=\mdPad, right=\mdPad, top=\mdPad, bottom=\mdPad, boxsep=0pt,
+    fuzzy shadow={0mm}{-\mdSombra}{-0.1\mdSombra}{1.2\mdSombra}{black!28!white},
+    before skip=0pt, after skip=0pt, fontupper=\color{mdTexto}},
+  md titulo/.style={title={#1}, attach title to upper, coltitle=mdPrimaria,
+    fonttitle=\medio\large},
+  md tonal/.style={colback=#1, colframe=#1},
+}
+% \cabecalho{ícone}{Título}: título de cartão (H6) com ícone na cor primária
+\newcommand{\cabecalho}[3][mdPrimaria]{%
+  {\color{#1}\medio\raisebox{-0.18em}{\scalebox{1.25}{#2}}\hspace{0.45em}#3}\par}
+% \sobretitulo{TEXTO}: "overline" do Material (pequeno, caixa alta, espaçado)
+\newcommand{\sobretitulo}[2][mdTexto2]{{\color{#1}\addfontfeatures{LetterSpace=12}\MakeUppercase{#2}}}
+% \chip[cor de fundo]{ícone}{texto}
+\newcommand{\chip}[3][mdPrimaria50]{\chipX{#1}{#2}{#3}}
+\newcommand{\chipX}[3]{\tikz[baseline=(c.base)]\node[rounded corners=0.5\mdChipAlt, fill=#1,
+  inner xsep=0.55em, inner ysep=0.22em, text=mdTexto, font=\medio](c){\ifstrempty{#2}{}{\raisebox{-0.15em}{#2}\hspace{0.3em}}#3};}
+% \destaque{número}{legenda}: número grande (ênfase) com legenda
+\newcommand{\destaque}[3][mdPrimaria]{{\color{#1}\leve #2}\\[-0.1em]{\color{mdTexto2}\small #3}}
+% Divisor horizontal (1 dp, Grey 300)
+\newcommand{\divisor}{\par\noindent{\color{mdDivisor}\rule{\linewidth}{0.4pt}}\par}
+% Marcadores de cor (identidade das séries)
+\newcommand{\pontoCor}[1]{\tikz[baseline=-0.55ex]\fill[#1] (0,0) circle (0.32em);}
+\newcommand{\barraCor}[1]{\tikz[baseline=-0.55ex]\fill[#1, rounded corners=0.12em] (0,-0.32em) rectangle (0.9em,0.32em);}
+
+% Pendência visível no PDF (link ou dado que o grupo ainda precisa preencher)
+\newcommand{\pendente}[1]{\tikz[baseline=(p.base)]\node[rounded corners=0.25em, fill=mdErro, text=white,
+  inner xsep=0.4em, inner ysep=0.18em, font=\medio](p){\raisebox{-0.12em}{\iPendente}\hspace{0.25em}#1};}
+% \linkOu{\Macro}{descrição}: o link, se preenchido; senão, a pendência
+\newcommand{\linkOu}[2]{\ifdefempty{#1}{\pendente{#2}}{\expandafter\url\expandafter{#1}}}
+% \hrefOu{\Macro}{texto}{descrição}: texto com link, ou a pendência
+\newcommand{\hrefOu}[3]{\ifdefempty{#1}{\pendente{#3}}{\expandafter\href\expandafter{#1}{#2}}}
+% \qrOu{\Macro}{altura}{descrição}: QR code do link, ou um quadro pendente do mesmo tamanho
+\newcommand{\qrOu}[3]{\ifdefempty{#1}{\tikz\node[draw=mdErro, dashed, line width=0.8pt, rounded corners=\mdArc,
+  minimum width=#2, minimum height=#2, align=center, text width=0.9*#2, font=\footnotesize\medio,
+  text=mdErro]{QR pendente\\#3};}{\begingroup\edef\x{\endgroup\noexpand\qrcode[height=#2]{#1}}\x}}
+
+% Símbolos usados no texto
+\newcommand{\tbal}{τ\sub{bal}}
+\newcommand{\tseg}{τ\sub{seg}}
+\newcommand{\tinf}{τ\sub{inf}}
+\newcommand{\Pmaior}{P(≥\,18)}
+\newcommand{\seta}{\raisebox{-0.12em}{\iSeta}}

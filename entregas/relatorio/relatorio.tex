@@ -1,0 +1,474 @@
+% Relatório do trabalho, na classe article padrão do LaTeX. Compilar nesta pasta com pdflatex:
+%   pdflatex relatorio && bibtex relatorio && pdflatex relatorio && pdflatex relatorio
+% (ou: make -C entregas relatorio). Nomes e links ficam em ../comum/dados.tex.
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[brazilian]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,tabularx,float,adjustbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\usepackage{etoolbox}
+\usepackage{newunicodechar}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{−}{\ensuremath{-}}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage[alf]{abntex2cite}
+\graphicspath{{../figuras/relatorio/}{../figuras/}}
+
+\newcommand{\pendente}[1]{\textbf{[pendente: #1]}}
+\input{../comum/dados.tex}
+% link preenchido em dados.tex, ou a pendência
+\newcommand{\linkOu}[2]{\ifdefempty{#1}{\pendente{#2}}{\expandafter\url\expandafter{#1}}}
+\newcommand{\tbal}{\ensuremath{\tau_{\mathrm{bal}}}}
+\newcommand{\tseg}{\ensuremath{\tau_{\mathrm{seg}}}}
+\newcommand{\tinf}{\ensuremath{\tau_{\mathrm{inf}}}}
+\hypersetup{pdftitle={\Titulo\ \Subtitulo}, pdfauthor={Arthur Erpen, João Vitor dos Santos, Luiz Roberto Scolari}}
+
+% pipeline comum às duas soluções
+\newcommand{\DiagramaPipeline}{%
+\begin{tikzpicture}[node distance=0.5cm and 0.45cm, >=latex,
+    caixa/.style={draw, align=center, font=\small, inner sep=4pt, minimum height=1.2cm}]
+  \node[caixa, text width=1.3cm] (foto) {foto};
+  \node[caixa, text width=2.0cm, right=of foto] (det) {YuNet: caixa e 5 pontos};
+  \node[caixa, text width=2.2cm, right=of det] (ali) {similaridade até o template};
+  \node[right=of ali, inner sep=0pt, label=below:{\small 128×128}] (rosto) {\includegraphics[height=1.4cm]{rosto_medio.png}};
+  \node[caixa, text width=4.3cm, align=left, right=0.8cm of rosto, yshift=0.95cm] (A)
+    {\textbf{A:} cinza + CLAHE; LBP, HOG e Gabor; PCA; SVM, RF ou k-NN};
+  \node[caixa, text width=4.3cm, align=left, right=0.8cm of rosto, yshift=-0.95cm] (B)
+    {\textbf{B:} RGB + \emph{augmentation}; CNN ou DINOv2; regressão ou DEX};
+  \draw[->] (foto) -- (det);
+  \draw[->] (det) -- (ali);
+  \draw[->] (ali) -- (rosto);
+  \draw[->] (rosto.east) -- ++(0.35cm,0) |- (A.west);
+  \draw[->] (rosto.east) -- ++(0.35cm,0) |- (B.west);
+\end{tikzpicture}}
+
+\title{\Titulo\\[0.4em]\large \Subtitulo}
+\author{\AutoresRelatorio\\[0.4em]\normalsize \Disciplina\ --- \Professor\\\normalsize \Instituicao}
+\date{\Local, \Ano}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Este trabalho decide, a partir de uma foto de rosto, se a pessoa tem 18 anos ou mais. Comparamos duas soluções construídas sobre os mesmos dados, a mesma divisão e o mesmo pré-processamento: (A) visão computacional clássica, com características projetadas à mão (LBP, HOG e filtros de Gabor), redução por PCA e classificadores tradicionais (SVM, Random Forest e k-NN); e (B) redes neurais, com uma CNN treinada do zero e o \emph{fine-tuning} de um \emph{backbone} genérico auto-supervisionado (DINOv2 ViT-S/14), com cabeças de regressão e DEX. Usamos 24.751 rostos do IMDB-clean e do LAGENDA, com cotas por idade e divisão por identidade. Todos os modelos estimam a idade, e a decisão vem de limiares calibrados só na validação, incluindo uma decisão em três saídas (maior, menor ou inconclusivo). No teste, o melhor modelo clássico (A6-bin) atingiu 77,1\% de acurácia balanceada e barrou 54,0\% dos adultos no ponto de segurança, abaixo do critério de sucesso fixado antes do treino (≥ 80\% e ≤ 30\%). A melhor rede (B2-dex) erra a idade, em média, por 5,1 anos (erro absoluto médio, ou MAE), tem AUC de 0,941 (área sob a curva ROC, em que 1 é perfeito) e 84,8\% de acurácia balanceada (a média entre o acerto nos menores e nos adultos), e decide sozinha 73\% dos casos com cerca de 5\% de erro em cada sentido. A diferença entre as soluções é significativa (McNemar, $p = 8{,}6 \times 10^{-32}$). Discutimos por que a visão clássica não basta perto dos 18 anos, à luz de dois estudos recentes, e as limitações éticas do problema.
+
+\medskip\noindent\textbf{Palavras-chave:} estimativa de idade; verificação de idade; LBP; HOG; SVM; DINOv2; DEX; visão computacional.
+\end{abstract}
+
+\noindent\textbf{Recursos do trabalho.}
+\begin{itemize}
+\item Código e demonstração: \linkOu{\LinkGithub}{GitHub}.
+\item Checkpoints treinados (Soluções A e B): \linkOu{\LinkModelos}{models/}; redes exportadas para o navegador: \linkOu{\LinkDemoModelos}{demo/models/}.
+\item Dados: IMDB-clean (rótulos), \linkOu{\LinkIMDBclean}{IMDB-clean}; IMDB-WIKI (imagens \texttt{imdb\_crop}), \linkOu{\LinkIMDBWIKI}{IMDB-WIKI}; LAGENDA (rótulos), \linkOu{\LinkLAGENDA}{LAGENDA}; imagens do LAGENDA nos espelhos \linkOu{\LinkLAGENDAhf}{espelho} e \linkOu{\LinkLAGENDAsplit}{espelho}.
+\item Apresentação no Google Slides: \linkOu{\LinkSlides}{link do Google Slides}.
+\item Vídeo no YouTube: \linkOu{\LinkVideo}{link do vídeo no YouTube}.
+\end{itemize}
+
+% ================================================================== 1
+\section{Introdução}
+
+Verificar se alguém é maior de idade virou uma exigência concreta para serviços digitais. No Brasil, o Estatuto Digital da Criança e do Adolescente (Lei 15.211/2025, o “ECA Digital”) passou a exigir mecanismos confiáveis de verificação de idade, para os quais a autodeclaração não basta \cite{ecadigital2025}. A estimativa facial de idade é uma das tecnologias candidatas, mas o rosto é dado biométrico, ou seja, dado pessoal sensível na LGPD \cite{lgpd2018}, e os erros do sistema recaem sobre pessoas: um menor aceito como adulto fica exposto ao que a lei quer evitar, e um adulto barrado sofre um custo de usabilidade que, se for maior para alguns grupos, vira discriminação.
+
+O problema é difícil justamente na fronteira. Entre 16 e 20 anos o crescimento craniofacial termina e os sinais de envelhecimento da pele ainda não apareceram, então o rosto muda pouco. Os rótulos também têm ruído: a idade real do IMDB-clean vem da data da foto menos a data de nascimento (erro de ±1 ano justamente perto dos 18), e a do LAGENDA é aparente, a média de votos de anotadores. Pessoas erram em média cerca de 7 anos ao estimar a idade de alguém por foto \cite{kuprashevich2023mivolo}.
+
+O objetivo do trabalho é \textbf{construir e comparar duas soluções} para a pergunta “a pessoa da foto tem 18 anos ou mais?”: uma de \textbf{visão computacional clássica} e outra de \textbf{redes neurais}, avaliadas com os mesmos dados, a mesma divisão treino/validação/teste e o mesmo protocolo. Antes do treino, fixamos um critério objetivo para dizer se a abordagem clássica “dá certo”. As contribuições são:
+\begin{itemize}
+\item um pipeline reprodutível, do download dos dados à demonstração no navegador, com os modelos treinados disponíveis no repositório;
+\item uma comparação justa entre seis variantes clássicas (A1–A6) e três redes (B1, B2-reg, B2-dex), com intervalos de confiança, teste de McNemar e repetição com três sementes;
+\item uma decisão em três saídas, que deixa o modelo decidir só os casos claros e manda o resto para verificação com documento;
+\item uma análise das limitações da visão clássica para este problema, comparada com dois estudos de 2026 \cite{ren2026,athar2026}.
+\end{itemize}
+
+% ================================================================== 2
+\section{Fundamentação e trabalhos relacionados}
+
+\subsection{Das características manuais às redes neurais}
+Os primeiros estimadores de idade usavam características projetadas à mão. \citeonline{kwon1994} classificaram faixas etárias por proporções do rosto e rugas; modelos de aparência (AAM) e as características bio-inspiradas (BIF) de \citeonline{guo2009bif}, baseadas em filtros de Gabor, deram bons resultados em bases controladas. Para textura e forma, os descritores clássicos são o LBP \cite{ojala2002lbp}, usado em rostos numa grade de histogramas por \citeonline{ahonen2006lbp}, e o HOG \cite{dalal2005hog}. Sobre eles, classificadores como SVM \cite{cortes1995svm}, Random Forest \cite{breiman2001rf} e k-NN completam o pipeline.
+
+A estimativa de idade \emph{in the wild} passou a ser dominada por redes profundas. O DEX \cite{rothe2015dex,rothe2018} tratou a idade como classificação em 101 classes seguida do valor esperado e criou o IMDB-WIKI; rótulos suaves que respeitam a ordem das idades vieram com a aprendizagem de distribuição de rótulos \cite{gao2017dldl}. Mais recentemente, transformers \cite{dosovitskiy2021vit} e modelos de fundação como o DINOv2 \cite{oquab2024dinov2} fornecem representações genéricas que transferem bem para tarefas finas; o MiVOLO \cite{kuprashevich2023mivolo}, que combina rosto e corpo, é referência no LAGENDA.
+
+\begin{table}[t]
+\caption{Componentes do trabalho e trabalhos em que se basearam.}\label{tab:bases}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+\textbf{Componente} & \textbf{Escolha} & \textbf{Base} \\ \midrule
+Formulação & estimar a idade e aplicar um limiar; P(≥ 18) somada da distribuição DEX (extensão nossa) & \citeonline{rothe2018}; política \emph{Challenge 25} do varejo britânico \\
+Detecção e alinhamento & YuNet; similaridade com 5 pontos até o template do ArcFace & \citeonline{wu2023yunet}; \citeonline{deng2019arcface} \\
+Fotometria (A) & cinza + CLAHE & \citeonline{zuiderveld1994clahe} \\
+Características (A) & LBP em grade, HOG, banco de Gabor & \citeonline{ojala2002lbp}; \citeonline{ahonen2006lbp}; \citeonline{dalal2005hog}; \citeonline{guo2009bif} \\
+Classificadores (A) & SVM RBF, Random Forest, k-NN (scikit-learn) & \citeonline{cortes1995svm}; \citeonline{breiman2001rf}; \citeonline{pedregosa2011sklearn} \\
+\emph{Backbone} (B2) & DINOv2 ViT-S/14, auto-supervisionado, com \emph{fine-tuning} & \citeonline{oquab2024dinov2}; \citeonline{dosovitskiy2021vit} \\
+Cabeça DEX (B2-dex) & 101 classes, rótulo gaussiano, valor esperado & \citeonline{rothe2015dex}; \citeonline{gao2017dldl} \\
+Explicabilidade & sensibilidade à oclusão & \citeonline{zeiler2014} \\
+Estatística & IC por \emph{bootstrap}; McNemar pareado & \citeonline{efron1993}; \citeonline{mcnemar1947} \\
+Ajuste de pesos (extra) & WiSE-FT; média de pesos & \citeonline{wortsman2022wiseft}; \citeonline{wortsman2022soups} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{A fronteira dos 18 anos em dois estudos de 2026}
+\citeonline{ren2026} compararam 34 modelos (22 arquiteturas especializadas com pesos públicos e 12 modelos de visão e linguagem usados sem treino) em 8 bases. Os métodos com características manuais (AAM, BIF) aparecem só como abordagens antigas, já superadas pelas redes. Os modelos de visão e linguagem tiveram erro absoluto médio (MAE, a média da diferença, em anos, entre a idade prevista e a real) de 5,65 anos, contra 9,88 dos especializados; o melhor especializado foi o MiVOLO (MAE 5,10). No limiar de 18 anos, a maioria dos modelos especializados classificou como adultos de 39\% a 100\% dos menores; o MiVOLO, 21,2\%. A conclusão para o nosso problema é que errar pouco na média não garante acertar na fronteira, e que a métrica certa é o erro idade a idade perto dos 18.
+
+\citeonline{athar2026} estimam idade para detectar fraude no sistema nacional de identidade da Índia. O SwinAge, baseado no SwinFace, foi treinado com 1,45 milhão de rostos e atinge MAE de 2,94 anos. Dois resultados dialogam diretamente com este trabalho. Primeiro, o alinhamento por similaridade com 5 pontos (o mesmo que usamos) é um dos principais fatores de qualidade: sem alinhamento, o MAE sobe para 3,77. Segundo, eles não deixam o modelo decidir sozinho: uma faixa de decisão em torno do limiar manda os casos duvidosos para verificação; aos 18 anos, com a faixa ajustada para 1\% de menores aceitos, só 0,38\% dos adultos são barrados. É a mesma lógica da nossa decisão em três saídas, com uma diferença de protocolo: a faixa deles foi lida no conjunto de teste, e os nossos limiares vêm da validação.
+
+\subsection{Em que as soluções se basearam}
+A Tabela~\ref{tab:bases} resume a origem de cada componente. O pré-processamento segue a prática de reconhecimento facial: detector YuNet \cite{wu2023yunet} e o template de 5 pontos do ArcFace \cite{deng2019arcface}. A Solução A segue a linha das características de textura, forma e frequência para idade; a Solução B, a linha DEX com um \emph{backbone} moderno. O protocolo estatístico usa \emph{bootstrap} \cite{efron1993} e o teste de McNemar \cite{mcnemar1947}, e as métricas de decisão seguem a avaliação de verificação de idade do NIST \cite{nist2024}.
+
+
+% ================================================================== 3
+\section{Dados}
+
+\subsection{Fontes}
+Usamos dois conjuntos públicos e complementares, os mesmos do MiVOLO. O \textbf{IMDB-clean} \cite{lin2021fpage} é uma versão limpa do IMDB-WIKI \cite{rothe2018}, feita por agrupamento semiautomático das fotos de cada pessoa, com 287.683 imagens de 7.046 celebridades segundo os autores (os CSVs públicos que usamos têm 285.946 rostos de 7.041 pessoas) e idade real (ano da foto menos ano de nascimento); traz muitos atores mirins e adultos jovens. O \textbf{LAGENDA} \cite{kuprashevich2023mivolo} tem 84.192 pessoas rotuladas em 67.159 imagens do Open Images, com idade aparente (média ponderada de 10 votos), idades e gêneros balanceados e pessoas comuns em cenas variadas.
+
+Duas adaptações foram necessárias. Do IMDB, baixamos só os rostos amostrados, lidos de dentro do arquivo \texttt{imdb\_crop.tar} por requisições de faixa de bytes (218 MB em vez de 7 GB), e mantivemos só os rostos cuja caixa do IMDB-clean coincide com a do IMDB-WIKI (IoU ≥ 0,5), o que garante que o recorte é da pessoa rotulada. O zip oficial de 47 GB do LAGENDA foi bloqueado por cota do Google Drive; usamos espelhos públicos no Hugging Face, com revisões fixadas, que têm 22.085 das 67.159 imagens (o arquivo de anotações é idêntico ao oficial, conferido por MD5).
+
+\subsection{Amostragem e divisão}
+Para equilibrar as idades e caber em uma máquina comum, sorteamos uma amostra com \textbf{cotas por fonte e por ano de idade}, só com rostos de pelo menos 40 px de largura: 150 rostos por ano de 0 a 12 anos, 600 de 13 a 25 (a zona crítica) e 100 a partir de 26. A divisão é 5:1:1 com \texttt{StratifiedGroupKFold}, agrupando por identidade no IMDB e por imagem no LAGENDA (a mesma pessoa nunca aparece em treino e teste) e estratificando por fonte e faixa etária. O desbalanceamento restante é tratado com pesos de classe nos classificadores binários, métricas que não dependem da proporção entre classes e limiares calibrados na validação.
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{histograma}
+\caption{Rostos por idade na amostra final, por fonte. A faixa cinza marca a zona crítica (13–25 anos), com cota maior. O espelho do LAGENDA tem poucos adolescentes de 14 a 17 anos.}\label{fig:hist}
+\end{figure}
+
+\begin{table}[H]
+\caption{Amostra final, depois do pré-processamento.}\label{tab:amostra}
+\small
+\begin{tabularx}{\linewidth}{@{}X r r r@{}}
+\toprule
+ & \textbf{IMDB-clean} & \textbf{LAGENDA} & \textbf{Total} \\ \midrule
+Rostos & 14.233 & 10.518 & 24.751 \\
+Menores de 18 & 3.476 (24,4\%) & 2.666 (25,3\%) & 6.142 (24,8\%) \\
+Adolescentes de 13 a 17 anos & 2.670 & 1.016 & 3.686 \\
+Treino / validação / teste & & & 17.675 / 3.528 / 3.548 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Limitações dos dados}
+A proporção de menores ficou parecida nas duas fontes, o que reduz o risco de o modelo aprender a fonte da foto (celebridade ou foto amadora) em vez da idade. Ainda assim: (i) os rótulos misturam idade real e aparente; (ii) celebridades não representam a população (maquiagem, fotos profissionais); (iii) fotos \emph{in the wild} não são fotos 3×4, nosso caso de uso; (iv) o espelho do LAGENDA tem só $\sim$100 rostos por ano entre 14 e 17 anos, contra a cota de 600, então a zona crítica depende mais do IMDB; e (v) nenhuma das bases tem rótulo de etnia, de modo que esse viés não pôde ser medido.
+
+% ================================================================== 4
+\section{Pré-processamento comum}
+
+O pré-processamento é idêntico para as duas soluções, para que as diferenças de desempenho venham do extrator de características e do modelo, e não de recortes diferentes (Figura~\ref{fig:pipeline}).
+
+\begin{figure}[tbp]
+\centering\adjustbox{max width=\linewidth}{\DiagramaPipeline}
+\caption{Pipeline comum: detecção com o YuNet, alinhamento por similaridade e recorte de 128×128 px; depois, cada solução segue o seu caminho. A imagem é o rosto médio de 500 rostos de teste, que não identifica ninguém.}\label{fig:pipeline}
+\end{figure}
+
+\paragraph{Detecção} O YuNet \cite{wu2023yunet}, um detector convolucional de $\sim$230 KB que vem no OpenCV, devolve a caixa e 5 pontos (olhos, ponta do nariz e cantos da boca). No dataset, detectamos numa região de 2× a caixa anotada e escolhemos a detecção de maior IoU com ela; numa foto 3×4, reduzimos a imagem para o lado maior ≤ 320 px e usamos o maior rosto. Foram descartados 233 dos 24.984 rostos (0,9\%), sem viés por faixa etária.
+
+\paragraph{Alinhamento} Uma transformação de similaridade (rotação, escala uniforme e translação) leva os 5 pontos detectados ao template do ArcFace \cite{deng2019arcface}, reduzido a 75\% e deslocado 5\% para cima dentro de 128×128 px. Assim, o recorte inclui testa, olhos, sulcos nasolabiais e contorno da mandíbula, e cada célula de uma grade cai sempre na mesma região do rosto. Uma transformação afim completa deformaria as proporções do rosto, que são pistas de idade, principalmente em crianças.
+
+\paragraph{Normalização} A Solução A usa o rosto em cinza com CLAHE \cite{zuiderveld1994clahe} (equalização local de histograma, contra sombras e baixo contraste). A Solução B usa RGB normalizado com a média e o desvio do ImageNet, com \emph{data augmentation} no treino. Detecção e alinhamento custam 1,1 ms por imagem em CPU.
+
+% ================================================================== 5
+\section{Solução A: visão computacional clássica}
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{caracteristicas}
+\caption{Características da Solução A calculadas sobre o rosto médio: cinza com CLAHE, códigos LBP uniformes e orientações do HOG.}\label{fig:caract}
+\end{figure}
+
+\subsection{Características}
+Cada característica mede uma pista de envelhecimento diferente (Tabela~\ref{tab:caract}). O \textbf{LBP} compara cada pixel com seus 8 vizinhos e forma códigos que representam bordas, cantos, pontos e regiões lisas; o histograma desses códigos em cada célula descreve a textura da pele, lisa na criança e com linhas, poros e barba no adulto. O \textbf{HOG} descreve a orientação dos gradientes, ou seja, forma e bordas fortes: contorno do rosto, mandíbula, sulcos e rugas profundas. Os \textbf{filtros de Gabor} são passa-bandas orientados, sensíveis a linhas com orientação e frequência típicas (rugas horizontais na testa, radiais nos cantos dos olhos), base das características bio-inspiradas de \citeonline{guo2009bif}.
+
+\begin{table}[H]
+\caption{Características da Solução A.}\label{tab:caract}
+\small
+\begin{tabularx}{\linewidth}{@{}l X r@{}}
+\toprule
+\textbf{Característica} & \textbf{Configuração} & \textbf{Dimensão} \\ \midrule
+LBP & uniforme, P = 8, R = 1; histograma de 59 padrões em cada célula de uma grade 8×8; raiz quadrada (Hellinger) & 3.776 \\
+HOG & 9 orientações, células de 8×8 px, blocos 2×2 com norma L2-Hys & 8.100 \\
+Gabor & 4 escalas × 8 orientações; média e desvio da magnitude numa grade 4×4 & 1.024 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Redução e classificadores}
+As características são padronizadas e reduzidas por PCA com 128 ou 256 componentes, ambos ajustados só no treino: com 3.776 a 12.900 dimensões para $\sim$18 mil exemplos, o k-NN sofreria com a maldição da dimensionalidade e o SVM ficaria caro. Sobre os componentes, treinamos três famílias de modelos, cada uma em duas versões: regressão da idade (\texttt{-reg}, com limiar sobre a idade prevista) e classificação binária direta (\texttt{-bin}, com pesos de classe balanceados):
+\begin{itemize}
+\item \textbf{SVM} com kernel RBF (SVR e SVC): $C \in \{1, 10, 100\}$, $\gamma \in \{1/3, 1, 3\} \times \gamma_{\mathrm{scale}}$ e $\varepsilon \in \{1, 3\}$ na regressão; a busca usa 8.000 amostras de treino e a melhor combinação é retreinada no treino completo;
+\item \textbf{Random Forest} com 300 árvores: profundidade máxima e tamanho mínimo das folhas na grade;
+\item \textbf{k-NN} com $k \in \{5, 15, 31, 61\}$ e pesos uniformes ou por distância.
+\end{itemize}
+A regressão é escolhida pelo MAE de validação e o binário, pela acurácia balanceada de validação. Os experimentos respondem a perguntas em sequência: qual característica funciona melhor com SVM (A1: LBP; A2: HOG; A3: LBP + HOG), qual classificador funciona melhor com a melhor característica (A4: Random Forest; A5: k-NN) e se a textura em frequência acrescenta algo (A6: LBP + HOG + Gabor, com SVM). A busca completa levou $\sim$45 min em CPU.
+
+% ================================================================== 6
+\section{Solução B: redes neurais}
+
+\subsection{B1: CNN treinada do zero}
+A B1 tem 5 blocos de duas convoluções 3×3 com BatchNorm e ReLU, seguidos de \emph{max-pooling} (16 a 256 canais), \emph{pooling} global, \emph{dropout} de 0,3 e uma saída linear. São 1,2 M de parâmetros, com entrada de 112×112 px e perda L1. Ela mostra o que uma rede aprende com $\sim$18 mil rostos e nenhum conhecimento prévio.
+
+\subsection{B2: transfer learning com DINOv2}
+A B2 usa o Vision Transformer pequeno do DINOv2 \cite{oquab2024dinov2} (ViT-S/14, 21,8 M de parâmetros), pré-treinado de forma auto-supervisionada em 142 milhões de imagens comuns, sem nenhum rótulo de idade: é um \emph{backbone} genérico, e não um estimador de idade pronto. A entrada é de 126×126 px (9×9 \emph{patches} de 14 px). Sobre o \emph{token} de classe, uma cabeça nova (camada linear de 384 para 512, GELU, \emph{dropout} de 0,3 e camada linear de 512 para a saída) é treinada em duas fases: na primeira, só a cabeça, por 3 épocas com taxa $10^{-3}$; na segunda, também os 6 últimos dos 12 blocos do transformer (10,9 M de parâmetros), por até 20 épocas, com taxa $3 \times 10^{-5}$ no \emph{backbone} e $10^{-3}$ na cabeça. Uma cabeça aleatória gera gradientes grandes que destruiriam os pesos pré-treinados se tudo treinasse junto desde o início.
+
+\subsection{Regressão direta e DEX}
+A \textbf{B2-reg} prevê a idade com uma saída e perda L1. A \textbf{B2-dex} prevê 101 probabilidades (0 a 100 anos), treinadas com entropia cruzada sobre um rótulo gaussiano ($\sigma = 2$ anos) mais 0,1 × L1 no valor esperado; o rótulo suave faz prever 17 para quem tem 18 custar menos que prever 60. A idade estimada é o valor esperado, $\hat{y} = \sum_k k\, p(k)$, e a probabilidade de ser adulto sai direto da distribuição, $P(\geq 18) = \sum_{k \geq 18} p(k)$ (Figura~\ref{fig:dex}).
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=0.86\linewidth]{dex}
+\caption{Ilustração da saída DEX (não é um rosto real): a distribuição sobre as idades dá a idade estimada (valor esperado) e P(≥ 18).}\label{fig:dex}
+\end{figure}
+
+\subsection{Treinamento}
+Todas as redes usam AdamW (\emph{weight decay} de $10^{-4}$), \emph{batch} de 64, \texttt{ReduceLROnPlateau} sobre o MAE de validação e \emph{early stopping} com paciência de 5 épocas, guardando o melhor checkpoint. A \emph{augmentation} inclui recorte e escala aleatórios (80–100\%), espelhamento horizontal, rotação de até 10°, variação de brilho, contraste e saturação (sem mudar o matiz, que alteraria o tom de pele), tons de cinza e desfoque leve; evitamos transformações que apagam o próprio sinal (desfoque forte) ou misturam rostos de idades diferentes (Mixup). Numa GPU de notebook (RTX 3060, 6 GB), a B1 treina em $\sim$4 min e cada B2 em $\sim$11 min. Cada rede foi treinada com 3 sementes (42, 43 e 44). As curvas de treino (Figura~\ref{fig:curvas}) mostram a separação entre treino e validação na B2, controlada pelo \emph{early stopping}.
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{curvas_treino}
+\caption{MAE por época no treino e na validação. O ponto marca a época escolhida. Na B2-dex, a linha vertical separa a fase 1 (só a cabeça) da fase 2.}\label{fig:curvas}
+\end{figure}
+
+% ================================================================== 7
+\section{Protocolo de avaliação}
+
+\paragraph{Regras} As duas soluções usam os mesmos rostos alinhados e a mesma divisão. Hiperparâmetros, épocas e limiares são escolhidos só na validação; o teste (3.548 rostos) é avaliado uma única vez, no fim. O melhor modelo de cada solução é escolhido pela acurácia balanceada de validação.
+
+\paragraph{Limiares} O escore de cada modelo é P(≥ 18), quando existe (DEX e binários), ou a idade prevista. Sobre ele, calibramos na validação: \tbal, que maximiza a acurácia balanceada; \tseg, o menor limiar que aceita no máximo 5\% dos menores (ponto de segurança); e \tinf, o maior limiar que barra no máximo 5\% dos adultos. Na \textbf{decisão em três saídas}, o rosto é “maior” se o escore ≥ \tseg, “menor” se < \tinf\ e “inconclusivo” no meio, caso em que um uso real pediria documento.
+
+\paragraph{Métricas} Para a idade: o MAE (erro absoluto médio), que é a média de $|\hat{y} - y|$ em anos, ou seja, quantos anos a idade prevista $\hat{y}$ fica, em média, longe da real $y$; o RMSE (raiz do erro quadrático médio), que pune mais os erros grandes; e o CS(5), a fração de rostos com erro de até 5 anos. Para a decisão: a AUC (área sob a curva ROC), que é a probabilidade de um adulto sorteado receber escore maior que um menor sorteado (0,5 é acaso e 1 é perfeito) e não depende do limiar; a acurácia balanceada, média entre a taxa de acerto nos menores e nos adultos, que não é inflada pelo desbalanceamento das classes; o F1; \% de menores aceitos (o erro crítico) e \% de adultos barrados (o custo de usabilidade). Os números do teste vêm com intervalo de confiança de 95\% por \emph{bootstrap} (1.000 reamostragens) \cite{efron1993}, e a diferença entre a melhor A e a melhor B é testada com McNemar sobre as decisões pareadas \cite{mcnemar1947}.
+
+\paragraph{Critério de sucesso da Solução A} Fixado antes do treino: a abordagem clássica “dá certo” se o melhor modelo A atingir no teste \textbf{as duas} condições: (1) \textbf{acurácia balanceada ≥ 80\%} em \tbal, que mede se ele separa as classes; e (2) \textbf{no máximo 30\% de adultos barrados} em \tseg, que mede se ele é utilizável: barrar os menores sem barrar a maioria dos adultos.
+
+% ================================================================== 8
+\section{Resultados}
+
+\subsection{Comparação geral}
+A Tabela~\ref{tab:resultados} reúne as métricas no teste. O melhor modelo clássico pela validação é o A6-bin (LBP + HOG + Gabor com SVC) e a melhor rede é a B2-dex. A ordem esperada se confirmou: em MAE, B2 < B1 < A (5,1 < 6,2 < 10,2 anos), e o inverso em AUC. Entre as características clássicas, a fusão LBP + HOG ganhou de cada uma isolada, e Gabor acrescentou pouco; entre os classificadores, o SVM ficou muito à frente do Random Forest e do k-NN. Na Solução A, o binário direto teve AUC maior que “regressão + limiar” em todos os experimentos com SVM.
+
+\begin{table}[H]
+\caption{Resultados no teste (3.548 rostos). Intervalos de 95\% por \emph{bootstrap} entre colchetes. Menores aceitos medidos em \tbal; adultos barrados, em \tseg.}\label{tab:resultados}
+\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabularx}{\linewidth}{@{}l X r r r r r@{}}
+\toprule
+\textbf{ID} & \textbf{Modelo} & \textbf{MAE} & \textbf{AUC} & \textbf{Acur. bal.} & \textbf{Menores} & \textbf{Adultos} \\
+ & & {\footnotesize anos} & & {\footnotesize em \tbal} & {\footnotesize aceitos} & {\footnotesize barrados} \\ \midrule
+— & Base trivial (idade média) & 19,30 & 0,500 & 50,0\% & 100\% & 0\% \\
+A1-reg & LBP, SVR & 10,95 & 0,817 & 73,6\% & 19,5\% & 58,9\% \\
+A2-reg & HOG, SVR & 11,23 & 0,797 & 71,8\% & 24,5\% & 57,5\% \\
+A3-reg & LBP + HOG, SVR & 10,34 & 0,824 & 73,4\% & 14,6\% & 56,2\% \\
+A3-bin & LBP + HOG, SVC & — & 0,856 & 77,4\% & 21,3\% & 55,8\% \\
+A4-reg & LBP + HOG, Random Forest & 15,05 & 0,717 & 64,9\% & 35,5\% & 72,0\% \\
+A5-reg & LBP + HOG, k-NN & 15,13 & 0,692 & 63,8\% & 26,7\% & 71,2\% \\
+A6-reg & LBP + HOG + Gabor, SVR & 10,16 & 0,827 & 74,0\% & 18,2\% & 54,7\% \\
+\textbf{A6-bin} & LBP + HOG + Gabor, SVC (melhor A) & — & 0,860 & 77,1\% {\footnotesize[75,7; 78,6]} & 16,9\% & 54,0\% \\
+B1 & CNN do zero & 6,17 & 0,914 & 82,9\% {\footnotesize[81,5; 84,3]} & 14,1\% & 39,7\% \\
+B2-reg & DINOv2, regressão & \textbf{5,11} & 0,940 & \textbf{85,7\%} {\footnotesize[84,3; 87,1]} & 14,9\% & 32,7\% \\
+\textbf{B2-dex} & DINOv2, DEX (melhor B) & 5,12 & \textbf{0,941} & 84,8\% {\footnotesize[83,5; 86,1]} & \textbf{12,4\%} & \textbf{31,3\%} \\
+\bottomrule
+\end{tabularx}
+\par\vspace{0.2em}{\footnotesize MAE da B2-dex: 5,12 [4,93; 5,30]; da A6-reg: 10,16 [9,87; 10,45]. As demais variantes \texttt{-bin} (A1, A2, A4, A5) estão no repositório.}
+\end{table}
+
+A diferença entre as soluções é significativa: na decisão em \tbal, só o A6-bin acerta 234 rostos e só a B2-dex acerta 561 (McNemar, $p = 8{,}6 \times 10^{-32}$). A Figura~\ref{fig:criterio} mostra o critério de sucesso para todos os experimentos.
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{criterio}
+\caption{Critério de sucesso no teste: acurácia balanceada em \tbal\ (meta ≥ 80\%) e adultos barrados em \tseg\ (meta ≤ 30\%). Em destaque, o melhor A (laranja), a B1 (azul-claro) e a melhor B (índigo). Nenhum modelo A atinge as metas.}\label{fig:criterio}
+\end{figure}
+
+\subsection{Aceitação por idade}
+O gráfico mais informativo para o problema é a fração de rostos classificados como maiores em cada idade real (Figura~\ref{fig:aceitacao}). O ideal seria um degrau nos 18 anos. A B2-dex aceita só 1\% das crianças de 5 a 12 anos, contra 9\% do A6-bin, e depois dos 18 sobe mais rápido: aceita 79\% dos adultos de 26 a 30 anos, contra 63\%. Mas entre 14 e 17 anos as três aceitam de 21\% a 24\%: nenhuma tem o degrau, e é por isso que precisamos do ponto de segurança e da zona inconclusiva.
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{aceitacao_idade}
+\caption{Fração classificada como maior em cada idade real (teste, limiar \tbal\ de cada modelo). A linha cinza é o degrau ideal; a faixa sombreada, a zona crítica.}\label{fig:aceitacao}
+\end{figure}
+
+\subsection{Erros de idade e curvas ROC}
+A Figura~\ref{fig:mae} mostra onde cada modelo erra a idade. O A6-reg erra mais nas pontas (crianças e 60+), sinal de \emph{regressão à média}: as previsões são comprimidas para o centro da distribuição (Figura~\ref{fig:predito}). Por isso o melhor limiar dos regressores clássicos ficou entre 29 e 38 anos, enquanto o da B2-reg ficou em 19,3. As curvas ROC (Figura~\ref{fig:roc}) mostram o custo do ponto de segurança: com ≤ 5\% de menores aceitos, a A6-bin aceita só 46\% dos adultos; a B2-dex, 69\%.
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{mae_faixa}
+\caption{MAE por faixa etária real (teste). Os números marcam as faixas da fronteira.}\label{fig:mae}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{predito_real}
+\caption{Idade prevista contra a real (teste), com a média por faixa de 5 anos: a Solução A comprime as previsões para o centro (regressão à média).}\label{fig:predito}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=0.62\linewidth]{roc}
+\caption{Curvas ROC da decisão maior/menor (teste), com os pontos de segurança \tseg\ marcados.}\label{fig:roc}
+\end{figure}
+
+\subsection{Decisão em três saídas}
+Com cerca de 5\% de erro em cada sentido, a B2-dex decide sozinha 73,4\% dos rostos e a A6-bin, só 51,6\% (Tabela~\ref{tab:tres} e Figura~\ref{fig:tres}). O resto vai para verificação com documento. Entre os decididos, a B2-dex acerta 94,0\%.
+
+\begin{table}[H]
+\caption{Decisão em três saídas no teste (\tinf\ e \tseg\ da validação). Taxas em \% de cada classe real.}\label{tab:tres}
+\small
+\begin{tabularx}{\linewidth}{@{}X r r r r@{}}
+\toprule
+\textbf{Modelo} & \textbf{Decididos} & \textbf{Menores aceitos} & \textbf{Adultos barrados} & \textbf{Acerto entre decididos} \\ \midrule
+A6-bin & 51,6\% & 4,4\% & 5,7\% & 89,5\% \\
+B1 & 65,6\% & 5,0\% & 5,2\% & 92,1\% \\
+B2-reg & 72,6\% & 4,7\% & 4,3\% & 93,9\% \\
+B2-dex & \textbf{73,4\%} & \textbf{3,5\%} & 4,7\% & \textbf{94,0\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{decisao_tres_saidas}
+\caption{Decisão em três saídas por idade real (teste). Teal: maior; cinza: inconclusivo; âmbar: menor.}\label{fig:tres}
+\end{figure}
+
+\subsection{Estabilidade, subgrupos e custo}
+As três sementes da Solução B dão resultados estáveis (Tabela~\ref{tab:sementes}): B2-reg e B2-dex empatam, com diferenças menores que a variação entre sementes, e as duas superam a B1 em todas as sementes.
+
+\begin{table}[H]
+\caption{Solução B com 3 sementes (42, 43 e 44): média ± desvio no teste.}\label{tab:sementes}
+\small
+\begin{tabularx}{\linewidth}{@{}X r r r r r@{}}
+\toprule
+\textbf{Modelo} & \textbf{MAE} & \textbf{AUC} & \textbf{Acur. bal.} & \textbf{Adultos barrados (\tseg)} & \textbf{Decididos} \\ \midrule
+B1 & 6,17 ± 0,03 & 0,917 ± 0,003 & 83,0 ± 0,3\% & 40,1 ± 0,5\% & 64,6 ± 1,0\% \\
+B2-reg & 5,12 ± 0,06 & 0,941 ± 0,001 & 85,9 ± 0,2\% & 33,5 ± 1,4\% & 72,0 ± 0,9\% \\
+B2-dex & 5,07 ± 0,04 & 0,943 ± 0,002 & 85,3 ± 0,5\% & 31,3 ± 2,1\% & 74,2 ± 1,6\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Por subgrupo (Tabela~\ref{tab:subgrupos}), as duas soluções erram mais com mulheres: na B2-dex, a acurácia balanceada é de 80,0\% para mulheres e 89,2\% para homens, e adultas são barradas 2,7 vezes mais (26,8\% contra 10,0\%). O padrão é o mesmo relatado pelo NIST para sistemas comerciais \cite{nist2024}. No subconjunto frontal do IMDB (|yaw| e |pitch| ≤ 15°), que se aproxima de uma foto 3×4, as duas melhoram e a distância entre elas cai um pouco (de 7,7 para 6,0 pontos), como esperado para a Solução A, mais sensível a pose.
+
+\begin{table}[H]
+\caption{Acurácia balanceada em \tbal\ por subgrupo (teste), com IC de 95\%.}\label{tab:subgrupos}
+\footnotesize
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+\textbf{Modelo} & \textbf{IMDB} & \textbf{LAGENDA} & \textbf{Mulheres} & \textbf{Homens} & \textbf{Frontal (IMDB)} \\ \midrule
+A6-bin & 76,9\% {\footnotesize[74,9; 78,9]} & 77,3\% {\footnotesize[75,2; 79,5]} & 72,7\% {\footnotesize[70,3; 74,8]} & 81,2\% {\footnotesize[79,3; 83,2]} & 80,0\% {\footnotesize[77,4; 82,7]} \\
+B2-dex & 82,9\% {\footnotesize[81,2; 84,5]} & 87,1\% {\footnotesize[85,5; 89,0]} & 80,0\% {\footnotesize[78,0; 82,0]} & 89,2\% {\footnotesize[87,7; 91,0]} & 86,0\% {\footnotesize[83,3; 88,3]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O modelo clássico \textbf{não é menor nem mais rápido} que as redes (Tabela~\ref{tab:custo}): os SVMs guardam de 12 a 17 mil vetores de suporte (18–29 MB) e o A6 gasta $\sim$25 ms só nos filtros de Gabor. A B1 é o modelo mais leve e mais rápido de todos.
+
+\begin{table}[H]
+\caption{Custo de inferência em CPU (\emph{batch} 1, mediana de 200 rostos), incluindo 1,1 ms de detecção e alinhamento. Treino da A: re-treino final, sem a busca. VS: vetores de suporte.}\label{tab:custo}
+\small
+\begin{tabularx}{\linewidth}{@{}X r r r r@{}}
+\toprule
+\textbf{Modelo} & \textbf{Treino} & \textbf{Inferência} & \textbf{Tamanho} & \textbf{Parâmetros ou VS} \\ \midrule
+A3-reg (LBP + HOG, SVR) & 41 s & 16,5 ms & 28,0 MB & 14.121 VS \\
+A6-bin (LBP + HOG + Gabor, SVC) & 31 s & 36,9 ms & 26,5 MB & 11.957 VS \\
+A5-reg (k-NN) & — & 93,6 ms & 20,1 MB & — \\
+B1 (CNN do zero) & 4,1 min (GPU) & 3,5 ms & 4,8 MB & 1,18 M \\
+B2-dex (DINOv2 + DEX) & 10,3 min (GPU) & 13,4 ms & 87,3 MB & 21,81 M \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Onde cada solução olha}
+Para comparar as duas soluções com o mesmo método, usamos a sensibilidade à oclusão \cite{zeiler2014}: um quadrado cinza percorre o rosto alinhado e mede-se quanto o escore muda, em média sobre 200 rostos de teste de 10 a 30 anos (Figura~\ref{fig:oclusao}). A A6-bin concentra-se entre os olhos e se espalha pelas bordas (cabelo, fundo), coerente com características fixas numa grade. A B2-dex forma uma faixa da testa ao queixo e quase ignora o fundo: a rede aprendeu a olhar para o rosto, e não para o contexto.
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=0.92\linewidth]{oclusao}
+\caption{Sensibilidade à oclusão sobre o rosto médio (n = 200), sem identificar ninguém.}\label{fig:oclusao}
+\end{figure}
+
+A Figura~\ref{fig:filtros} mostra a ponte entre as duas abordagens. A Solução A usa um banco de Gabor escolhido à mão; a primeira camada do DINOv2 aprendeu, sem rótulos, as suas próprias bases de borda, mancha e frequência, que as camadas seguintes combinam de forma hierárquica.
+
+\begin{figure}[tbp]
+\centering\includegraphics[width=\linewidth]{filtros}
+\caption{À esquerda, o banco de Gabor da Solução A (4 escalas × 8 orientações). À direita, os 32 primeiros componentes principais dos 384 filtros de 14×14 px da primeira camada do DINOv2.}\label{fig:filtros}
+\end{figure}
+
+% ================================================================== 9
+\section{Discussão: a visão clássica deu certo?}
+
+\textbf{Não.} O melhor modelo clássico (A6-bin) teve 77,1\% de acurácia balanceada e barrou 54,0\% dos adultos no ponto de segurança; o critério pedia ≥ 80\% e ≤ 30\%. Nenhum modelo A atingiu o critério. A melhor rede (B2-dex) passou na primeira condição (84,8\%) e chegou perto da segunda (31,3\%).
+
+\subsection{Limitações da visão clássica para este problema}
+\begin{enumerate}
+\item \textbf{As características medem outro sinal.} LBP e HOG captam rugas, poros, barba e contorno do rosto, que separam bem crianças de idosos, mas quase não mudam entre 16 e 20 anos, quando o crânio já parou de crescer e a pele ainda não envelheceu. Em fotos \emph{in the wild}, a variação de pose, luz, expressão, maquiagem e compressão nessas mesmas características é maior que a variação por idade.
+\item \textbf{Regressão à média.} Os regressores clássicos comprimem as previsões para 25–30 anos (Figura~\ref{fig:predito}): um rosto de 15 e um de 22 recebem idades parecidas, e o melhor limiar fica entre 29 e 38 anos, longe dos 18.
+\item \textbf{Perda de informação no PCA.} Com 256 componentes, o PCA guarda só 47,8\% da variância do LBP. O resto, em boa parte micro-textura, é justamente onde estaria a diferença sutil entre 17 e 19 anos; sem PCA, porém, o SVM e o k-NN ficam inviáveis.
+\item \textbf{Invariâncias fixas.} As características são invariantes só ao que foram desenhadas para ignorar: o LBP, a mudanças monotônicas de brilho; o HOG, a pequenas deformações. A grade supõe rosto frontal e alinhado, e pose, oclusão e baixa resolução estragam diretamente as células afetadas.
+\item \textbf{Ponto de segurança caro.} O critério 2 exige que menores e adultos quase não se sobreponham na cauda do escore. Com AUC entre 0,69 e 0,86, a sobreposição é grande, e qualquer limiar que barre 95\% dos menores barra também a maioria dos adultos jovens.
+\item \textbf{Sem conhecimento prévio e sem escala.} A Solução A aprende só com os $\sim$18 mil rostos de treino, e o custo do SVM cresce com o quadrado do número de exemplos. A rede aproveita o que o DINOv2 aprendeu em 142 milhões de imagens e é otimizada de ponta a ponta para a idade. A falta de adolescentes no espelho do LAGENDA prejudica as duas soluções, mas pesa mais na clássica.
+\end{enumerate}
+
+\subsection{O que diz a literatura}
+Os dois estudos de 2026 apontam na mesma direção. No \emph{benchmark} de \citeonline{ren2026}, os métodos com características manuais nem entram na comparação, por já estarem superados; mesmo entre as redes especializadas, a maioria aceita de 39\% a 100\% dos menores no limiar de 18 anos sem calibração, o que mostra que a fronteira é difícil para qualquer abordagem e que o limiar precisa ser calibrado. \citeonline{athar2026} chegam a 0,38\% de adultos barrados com 1\% de menores aceitos, mas com um transformer treinado em 1,45 milhão de rostos e sem decidir sozinhos os casos duvidosos. O nosso pré-processamento já segue a prática deles (alinhamento por similaridade com 5 pontos); o que falta à Solução A é a representação aprendida e a escala de dados. Os números não são diretamente comparáveis, porque bases, protocolos e limiares diferem.
+
+\subsection{Onde a clássica ainda tem valor}
+A Solução A treina em minutos em CPU, é determinística e auditável (o k-NN mostra os rostos parecidos e o Random Forest mostra quais regiões pesam). Serve como referência e como explicação didática do problema, mostrando com números o ganho de aprender a representação. Também poderia atuar como primeiro filtro barato, decidindo os casos fáceis (crianças pequenas e idosos) e mandando a faixa de 13 a 25 anos para um modelo neural ou para verificação de documento.
+
+\subsection{Ajuste dos pesos sem retreino}
+Como extra, testamos melhorar e comprimir o B2-dex mexendo diretamente nos pesos, sem nenhuma época a mais. Essas operações foram propostas, implementadas e executadas pelo Claude Opus 5.5, um modelo de IA generativa da Anthropic, a pedido do grupo (Seção~\ref{sec:ia}); cada uma foi escolhida só na validação. A média uniforme das 3 sementes (\emph{model soup} \cite{wortsman2022soups}) quebrou a rede (AUC 0,876 e MAE de 15 anos), porque as cabeças partiram de sorteios diferentes. Funcionaram: escolher a melhor semente na validação, interpolar 10\% de volta para o DINOv2 original (adaptação do WiSE-FT \cite{wortsman2022wiseft}, que no artigo interpola o modelo ajustado com o modelo \emph{zero-shot}), reescrever a última camada (temperatura e inclinação da distribuição) e quantizar as camadas lineares em 8 bits (Tabela~\ref{tab:ajuste}). O ganho é modesto, mas real (McNemar: 247 rostos corrigidos contra 109 piorados, $p = 2 \times 10^{-13}$). As tabelas oficiais continuam com o B2-dex treinado pelo protocolo.
+
+\begin{table}[H]
+\caption{B2-dex original e ajustado, no teste, pelo mesmo caminho da demonstração (ONNX, rosto de 128 px).}\label{tab:ajuste}
+\small
+\begin{tabularx}{\linewidth}{@{}X r r@{}}
+\toprule
+ & \textbf{B2-dex (original)} & \textbf{B2-dex ajustado (8 bits)} \\ \midrule
+Tamanho do modelo exportado & 88 MB & \textbf{23 MB} \\
+Tempo por rosto (CPU, onnxruntime) & 8,2 ms & \textbf{5,6 ms} \\
+AUC & 0,941 & \textbf{0,946} \\
+Acurácia balanceada (\tbal) & 85,0\% & \textbf{85,5\%} \\
+Decididos na decisão em três saídas & 72,8\% & \textbf{75,3\%} \\
+Menores aceitos / adultos barrados (três saídas) & 3,5\% / 4,6\% & 3,5\% / 4,7\% \\
+MAE & 5,13 & 5,12 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ================================================================== 10
+\section{Demonstração}
+
+A demonstração roda no próprio computador, e a foto não sai dele. No navegador, o YuNet, o alinhamento e a rede neural rodam com o onnxruntime-web (WebGPU, ou WASM na CPU como reserva); o redimensionamento, a normalização e o \emph{softmax} ficam dentro do grafo ONNX. A Solução A depende do mesmo código Python do treino, então roda num servidor local preso a 127.0.0.1, que recebe só o recorte de 128×128 px e não salva nada. A página tem os modos Rede neural (com as versões original e ajustada), Clássica e Comparar; pela câmera, junta 15 quadros com rosto e mostra a mediana. Conferimos que a demonstração reproduz o pipeline de treino: diferença média de 0,17 ano entre ONNX e PyTorch e mesma decisão em 99,3\% das imagens originais de teste (versão original). Para rodar sem treinar nem baixar dados: \texttt{make setup} e \texttt{make serve-demo}.
+
+% ================================================================== 11
+\section{Ética, privacidade e cartão do modelo}
+
+O sistema trata dado biométrico, e os seus erros recaem sobre pessoas. Os riscos principais são a falsa aceitação (um menor exposto a conteúdo proibido), a falsa rejeição (um adulto barrado, de forma desigual entre grupos, como mostra o viés por gênero), o desvio de finalidade (vigilância e perfilamento) e o vazamento de fotos. Neste trabalho, nenhuma imagem do dataset está no repositório; as figuras mostram só agregados, como o rosto médio; e a demonstração processa tudo localmente, sem salvar a foto. Os modelos derivam de dados de uso acadêmico e não devem ser usados fora desse contexto.
+
+\begin{table}[H]
+\caption{Cartão do modelo (B2-dex).}\label{tab:cartao}
+\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+\textbf{Uso pretendido} & Didático: comparar abordagens de visão computacional na estimativa de idade. \\
+\textbf{Uso não pretendido} & Decidir sozinho sobre o acesso de pessoas reais a produtos, serviços ou conteúdos. \\
+\textbf{Dados} & IMDB-clean e LAGENDA (uso acadêmico), 24.751 rostos com cotas por idade. \\
+\textbf{Desempenho} & MAE de 5,1 anos; AUC de 0,941; decide 73\% dos casos com 3,5\% de menores aceitos e 4,7\% de adultos barrados. \\
+\textbf{Vieses medidos} & Pior para mulheres (acurácia balanceada de 80,0\% contra 89,2\%) e para o IMDB (82,9\% contra 87,1\% no LAGENDA). Etnia não foi medida. \\
+\textbf{Limitações} & Entre 14 e 17 anos aceita 17–34\% dos rostos em \tbal; fotos \emph{in the wild}, não 3×4; poucos adolescentes no LAGENDA; um modelo no cliente pode ser extraído ou adulterado. \\
+\textbf{Recomendação} & Usar a decisão em três saídas, com verificação por documento, revisão humana e direito de contestar; processar localmente e descartar a imagem. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ================================================================== 12
+\section{Conclusão}
+
+A visão computacional clássica não atingiu o critério de sucesso: o melhor modelo (A6-bin) separa crianças de adultos (AUC 0,86), mas não separa com segurança um rosto de 15 anos de um de 22. As redes neurais cortam o erro de idade pela metade (MAE de 5,1 contra 10,2 anos) e chegam a 84,8–85,7\% de acurácia balanceada; a diferença é significativa e estável entre sementes. Ainda assim, nenhuma solução tem o degrau ideal nos 18 anos: entre 14 e 17, até a melhor rede aceita uma parte relevante dos menores. A resposta prática é não deixar o modelo decidir tudo: na decisão em três saídas, a B2-dex resolve sozinha 73\% dos casos com cerca de 5\% de erro em cada sentido e manda o resto para verificação com documento, a mesma lógica de triagem que a literatura recente adota. Como trabalhos futuros, ficam o teste em uma base externa com rótulo de etnia (como o UTKFace), mais adolescentes no treino e a avaliação em fotos 3×4 reais, com consentimento.
+
+% ================================================================== recursos e declaração
+\section*{Declaração de uso de IA generativa}\label{sec:ia}
+\begin{itemize}
+\item O código do trabalho (pipeline de dados, Soluções A e B, avaliação e demonstração) foi implementado com o Claude Code, assistente de programação com IA generativa da Anthropic, sob a orientação e a revisão do grupo.
+\item Os ajustes de pesos do B2-dex sem retreino e a quantização em 8 bits (modelo B2-dex-aj) foram propostos, implementados e executados pelo Claude Opus 5.5 (Anthropic), usado como assistente de programação no Claude Code, a pedido do grupo, que decidiu incluir o resultado no trabalho.
+\item A redação e a diagramação deste relatório, dos slides e do pôster foram feitas com o Claude Opus 5.5, a partir do código, da documentação e dos resultados do repositório. O grupo é responsável pela revisão e pelo conteúdo final.
+\end{itemize}
+
+\bibliography{../comum/referencias}
+
+\end{document}

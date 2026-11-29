@@ -1,0 +1,474 @@
+% Slides da apresentação (Beamer 16:9, Roboto, Material Design 2). Compilar com LuaLaTeX nesta pasta,
+% duas vezes (capa e alturas iguais dos cartões dependem da segunda passada):
+%   latexmk -lualatex slides.tex        (ou: make -C entregas slides)
+\documentclass[aspectratio=169,11pt]{beamer}
+\usefonttheme{professionalfonts}
+\newcommand{\FontesDir}{../fontes/}
+\input{../comum/material.tex}
+\input{../comum/dados.tex}
+\input{../comum/diagramas.tex}
+\usepackage[brazilian]{babel}
+\usepackage{booktabs,tabularx,colortbl,array,adjustbox}
+\graphicspath{{../figuras/slides/}{../figuras/}}
+\hypersetup{pdftitle={\Titulo}, pdfauthor={Arthur Erpen, João Vitor dos Santos, Luiz Roberto Scolari}, colorlinks=false, pdfborder={0 0 0}}
+
+% ------------------------------------------------------------------ tema dos slides (Material Design 2)
+\setlength{\mdArc}{1.1mm}
+\setlength{\mdPad}{2.4mm}
+\setlength{\mdSombra}{0.45mm}
+\setbeamercolor{background canvas}{bg=mdFundo}
+\setbeamercolor{normal text}{fg=mdTexto}
+\setbeamercolor{structure}{fg=mdPrimaria}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=7mm, text margin right=7mm}
+% barra superior ("top app bar"): título e, embaixo, o subtítulo
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{tcolorbox}[enhanced, sharp corners, colback=mdPrimaria, colframe=mdPrimaria, boxrule=0pt,
+      grow to left by=7mm, grow to right by=7mm, height=12.5mm, valign=center, left=7mm, right=7mm,
+      top=0pt, bottom=0pt, fuzzy shadow={0mm}{-0.6mm}{0mm}{0.8mm}{black!35!white}, before skip=0pt,
+      after skip=3mm]
+    {\color{white}\medio\large\insertframetitle}%
+    \ifx\insertframesubtitle\empty\else\par\vspace{0.6mm}{\color{mdPrimaria100}\footnotesize\insertframesubtitle}\fi
+  \end{tcolorbox}}
+\setbeamertemplate{footline}{%
+  \hbox to \paperwidth{\hspace{7mm}{\color{mdTexto3}\tiny \Titulo\ \textperiodcentered\ \Disciplina\ \textperiodcentered\ UFSC}%
+    \hfill{\color{mdTexto2}\tiny\medio\insertframenumber}\hspace{7mm}}\vspace{2.2mm}}
+\setbeamertemplate{itemize item}{\raisebox{0.18em}{\tikz\fill[mdPrimaria] (0,0) circle (0.2em);}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.18em}{\tikz\fill[mdTexto3] (0,0) circle (0.16em);}}
+\setbeamertemplate{enumerate item}{\tikz[baseline=(n.base)]\node[circle, fill=mdPrimaria, text=white, inner sep=0.1em,
+  minimum size=1.2em, font=\scriptsize\medio](n){\insertenumlabel};}
+\setlength{\leftmargini}{1.1em}
+\setlength{\leftmarginii}{1.0em}
+\setbeamertemplate{itemize/enumerate body begin}{\setlength{\itemsep}{0.45em}}
+\setbeamertemplate{itemize/enumerate subbody begin}{\setlength{\itemsep}{0.05em}}
+
+% cartões: alturas iguais por linha (grupo), fonte menor que a do slide
+\newtcolorbox{cartao}[1][]{md cartao, halign=left, fontupper=\small\color{mdTexto}, #1}
+\renewcommand{\cabecalho}[3][mdPrimaria]{{\color{#1}\medio\small\raisebox{-0.16em}{\scalebox{1.2}{#2}}\hspace{0.4em}#3}\par\vspace{0.8mm}}
+\newcommand{\fonte}[1]{{\color{mdTexto2}\scriptsize #1}}
+\newcommand{\numero}[3][mdPrimaria]{{\centering{\color{#1}\leve\fontsize{22}{24}\selectfont #2}\\[0.3em]
+  {\color{mdTexto2}\scriptsize #3}\par}}
+\renewcommand{\arraystretch}{1.15}
+\arrayrulecolor{mdDivisor}
+
+\begin{document}
+
+% ================================================================== 1. capa
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[mdPrimaria] (current page.north west) rectangle ([yshift=-5.3cm]current page.north east);
+  \node[anchor=north east, text=mdPrimariaClara, font=\fontsize{110}{110}\selectfont, inner sep=0pt]
+    at ([xshift=-9mm, yshift=-8mm]current page.north east) {\iDezoito};
+  \node[anchor=north west, text width=10.6cm, align=left, inner sep=0pt]
+    at ([xshift=9mm, yshift=-11mm]current page.north west) {%
+    \sobretitulo[mdPrimaria100]{\Disciplina\ · UFSC · \Ano}\\[3mm]
+    {\color{white}\leve\fontsize{30}{33}\selectfont \Titulo}\\[2.5mm]
+    {\color{white}\large \Subtitulo}};
+  \node[anchor=north west, text width=14.2cm, align=left, inner sep=0pt]
+    at ([xshift=9mm, yshift=-6.0cm]current page.north west) {%
+    {\color{mdTexto}\medio \Autores}\\[1.2mm]
+    {\color{mdTexto2}\small \Professor\ \textperiodcentered\ \Instituicao}\\[4mm]
+    \small\chip{\color{mdPrimaria}\iDados}{IMDB-clean + LAGENDA} \chip[solA50]{\color{solATexto}\iTextura}{visão clássica}
+    \chip{\color{mdPrimaria}\iRede}{redes neurais} \chip[mdSecundaria50]{\color{mdSecundariaEscura}\iDocumento}{decisão com zona de dúvida}};
+\end{tikzpicture}
+\end{frame}}
+
+% ================================================================== 2. problema
+\begin{frame}{O problema}{A pessoa da foto tem 18 anos ou mais?}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p2]
+\cabecalho{\iLei}{Por que importa}
+O \textmedio{ECA Digital} exige verificação de idade confiável: autodeclaração não basta.
+\end{cartao}
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p2]
+\cabecalho{\iAviso}{Por que é difícil}
+Entre 16 e 20 anos o rosto muda pouco. Até pessoas erram, em média, \textmedio{7 anos}.
+\end{cartao}
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p2]
+\cabecalho{\iBandeira}{O que fizemos}
+Comparamos \textcolor{solATexto}{\textmedio{visão clássica}} e \textcolor{mdPrimaria}{\textmedio{redes neurais}} com os mesmos dados.
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 3. formulação
+\begin{frame}{Formulação}{Estimar a idade e decidir com um limiar}
+\begin{cartao}
+\begin{itemize}
+\item Cada modelo estima a \textmedio{idade} ou a probabilidade de ser maior, \Pmaior.
+\item Os limiares são calibrados \textmedio{só na validação}.
+\item Entre \tinf\ e \tseg\ o sistema \textmedio{não decide} e pede documento.
+\end{itemize}
+\par\vspace{5mm}\centering
+\DiagramaDecisao{11.5cm}
+\end{cartao}
+\end{frame}
+
+% ================================================================== 4. dados
+\begin{frame}{Dados}{IMDB-clean + LAGENDA, com cotas por idade}
+\begin{columns}[T,onlytextwidth]
+\column{0.63\textwidth}
+\begin{cartao}[equal height group=p4]
+\includegraphics[width=\linewidth]{histograma}
+\end{cartao}
+\column{0.35\textwidth}
+\begin{cartao}[equal height group=p4]
+\numero{24.751}{rostos alinhados}
+\par\vspace{2mm}
+\numero[solATexto]{24,8\%}{menores de 18}
+\par\vspace{2mm}\divisor\vspace{1mm}
+Mais exemplos entre 13 e 25 anos, e divisão por identidade: ninguém aparece em treino e teste.
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 5. pré-processamento
+\begin{frame}{Pré-processamento comum}{O mesmo recorte para as duas soluções}
+\begin{cartao}
+\centering\adjustbox{max width=\linewidth}{\DiagramaPipeline}
+\end{cartao}
+\vspace{3mm}
+\begin{cartao}
+O YuNet encontra o rosto e 5 pontos; uma transformação de similaridade alinha tudo em 128×128 px. Assim, a diferença de resultado vem do modelo, e não do recorte.
+\end{cartao}
+\end{frame}
+
+% ================================================================== 6. solução A
+\begin{frame}{Solução A: visão clássica}{Características projetadas à mão}
+\begin{cartao}
+\centering\includegraphics[height=2.7cm]{caracteristicas}
+\end{cartao}
+\vspace{3mm}
+\begin{cartao}
+\begin{itemize}
+\item \textmedio{LBP} (textura), \textmedio{HOG} (bordas) e \textmedio{Gabor} (rugas), reduzidas por PCA.
+\item Classificadores \textmedio{SVM}, Random Forest e k-NN (experimentos A1 a A6).
+\end{itemize}
+\fonte{Base: Ojala et al. (2002); Dalal e Triggs (2005); Guo et al. (2009).}
+\end{cartao}
+\end{frame}
+
+% ================================================================== 7. solução B
+\begin{frame}{Solução B: redes neurais}{A representação é aprendida dos dados}
+\begin{columns}[T,onlytextwidth]
+\column{0.5\textwidth}
+\begin{cartao}[equal height group=p7]
+\begin{itemize}
+\item \textmedio{B1}: CNN treinada do zero.
+\item \textmedio{B2}: \textmedio{DINOv2}, pré-treinado sem rótulos em 142 milhões de imagens, ajustado para idade.
+\item Cabeça \textmedio{DEX}: uma probabilidade para cada idade de 0 a 100.
+\end{itemize}
+\vfill
+\fonte{Base: Rothe et al. (2018); Oquab et al. (2024).}
+\end{cartao}
+\column{0.48\textwidth}
+\begin{cartao}[equal height group=p7]
+\includegraphics[width=\linewidth]{dex}
+\fonte{Ilustração: a idade é o valor esperado, e \Pmaior\ é a soma das idades ≥ 18.}
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 8. protocolo
+\begin{frame}{Como avaliamos}{Regras e critério definidos antes de olhar o teste}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p8]
+\cabecalho{\iRegua}{Métricas}
+\begin{itemize}
+\item \textmedio{MAE}: erro médio da idade, em anos.
+\item \textmedio{AUC}: separação entre menores e adultos (1 = perfeito).
+\item \textmedio{Acurácia balanceada}: média do acerto nas duas classes.
+\end{itemize}
+\end{cartao}
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p8, colback=solA50, colframe=solA50]
+\cabecalho[solATexto]{\iBandeira}{Critério da Solução A}
+A clássica “dá certo” se atingir:
+\begin{enumerate}
+\item acurácia balanceada \textmedio{≥ 80\%};
+\item no máximo \textmedio{30\% de adultos barrados} ao aceitar só 5\% dos menores.
+\end{enumerate}
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 9. resultados
+\begin{frame}{Resultados no teste}{3.548 rostos nunca vistos no treino}
+\begin{cartao}
+\setlength{\tabcolsep}{6pt}
+\begin{tabularx}{\linewidth}{@{}X r r r r@{}}
+\textmedio{Modelo} & \textmedio{MAE} & \textmedio{AUC} & \textmedio{Acurácia bal.} & \textmedio{Adultos barrados} \\ \midrule
+\pontoCor{solA}\ A6 · clássica (LBP+HOG+Gabor, SVM) & 10,2 anos & 0,860 & 77,1\% & 54,0\% \\
+\pontoCor{corB1}\ B1 · CNN do zero & 6,2 anos & 0,914 & 82,9\% & 39,7\% \\
+\pontoCor{solB}\ B2-dex · DINOv2 + DEX & \textmedio{5,1 anos} & \textmedio{0,941} & \textmedio{84,8\%} & \textmedio{31,3\%} \\ \bottomrule
+\end{tabularx}
+\par\vspace{1mm}\fonte{Adultos barrados quando se aceita no máximo 5\% dos menores. A B2-reg empata com a B2-dex (detalhes no relatório).}
+\end{cartao}
+\vspace{3mm}
+\begin{cartao}
+\centering\textmedio{A rede erra a idade pela metade} e a diferença para a clássica é estatisticamente significativa (McNemar, p ≈ 10\sups{−32}).
+\end{cartao}
+\end{frame}
+
+% ================================================================== 10. aceitação por idade
+\begin{frame}{Aceitação por idade}{O ideal seria um degrau aos 18 anos}
+\begin{columns}[T,onlytextwidth]
+\column{0.66\textwidth}
+\begin{cartao}[equal height group=p10]
+\includegraphics[width=\linewidth]{aceitacao_idade}
+\end{cartao}
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p10]
+\begin{itemize}
+\item A rede quase não aceita crianças: \textmedio{1\%} contra 9\% da clássica.
+\item Entre 14 e 17 anos, \textmedio{todos} aceitam cerca de 1 em cada 4.
+\end{itemize}
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 11. três saídas
+\begin{frame}{Decisão em três saídas}{Com cerca de 5\% de erro em cada sentido}
+\begin{columns}[T,onlytextwidth]
+\column{0.72\textwidth}
+\begin{cartao}[equal height group=p11]
+\includegraphics[width=\linewidth]{decisao_tres_saidas}
+\end{cartao}
+\column{0.26\textwidth}
+\begin{cartao}[equal height group=p11]
+\vspace*{\fill}
+\numero{73\%}{dos casos decididos pela rede}
+\par\vspace{4mm}
+\numero[solATexto]{52\%}{pela clássica}
+\par\vspace{4mm}
+{\centering\scriptsize\color{mdTexto2}O resto vai para verificação com documento.\par}
+\vspace*{\fill}
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 12. veredito
+\begin{frame}{A visão clássica deu certo?}{Critério fixado antes de olhar o teste}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p12, colback=solA50, colframe=solA50]
+{\centering{\color{solATexto}\leve\fontsize{40}{42}\selectfont Não.}\par}
+\end{cartao}
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p12]
+\numero[solATexto]{77,1\%}{acurácia balanceada (meta:~≥~80\%)}
+\end{cartao}
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p12]
+\numero[solATexto]{54,0\%}{adultos barrados (meta:~≤~30\%)}
+\end{cartao}
+\end{columns}
+\vspace{3mm}
+\begin{cartao}
+\centering\includegraphics[height=3.4cm]{criterio}
+\end{cartao}
+\end{frame}
+
+% ================================================================== 13. limitações
+\begin{frame}{Por que a clássica falha perto dos 18}{Quatro limitações para este problema}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p13a]
+\cabecalho[solATexto]{\iTextura}{Mede o sinal errado}
+Rugas e poros quase não mudam entre 16 e 20 anos.
+\end{cartao}
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p13a]
+\cabecalho[solATexto]{\iLinha}{Regressão à média}
+Puxa as idades para 25–30 anos: jovens parecem mais velhos.
+\end{cartao}
+\end{columns}
+\vspace{3mm}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p13b]
+\cabecalho[solATexto]{\iComprimir}{Perde detalhe}
+O PCA descarta metade da informação do LBP, inclusive a textura fina.
+\end{cartao}
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p13b]
+\cabecalho[solATexto]{\iGrade}{É rígida}
+A grade fixa supõe rosto de frente: pose e sombra a confundem.
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 14. literatura
+\begin{frame}{O que diz a literatura}{Dois estudos de 2026}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p14]
+\cabecalho{\iArtigo}{Ren et al. (2026)}
+\begin{itemize}
+\item Comparou 34 modelos; características manuais aparecem só como abordagens antigas.
+\item A maioria das redes especializadas aceita \textmedio{39–100\% dos menores} aos 18.
+\end{itemize}
+\end{cartao}
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p14]
+\cabecalho{\iArtigo}{Athar et al. (2026)}
+\begin{itemize}
+\item Transformer treinado com \textmedio{1,45 milhão} de rostos.
+\item Também usa uma \textmedio{faixa de dúvida} que manda casos incertos para revisão, como a nossa.
+\end{itemize}
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 15. onde olha
+\begin{frame}{Onde cada solução olha}{Quanto o escore muda ao cobrir cada parte do rosto}
+\begin{cartao}
+\centering\includegraphics[height=3.7cm]{oclusao}
+\end{cartao}
+\vspace{3mm}
+\begin{cartao}
+\centering A \textcolor{solATexto}{\textmedio{clássica}} também olha para cabelo e fundo; a \textcolor{mdPrimaria}{\textmedio{rede}} se concentra no rosto.
+\end{cartao}
+\end{frame}
+
+% ================================================================== 16. ajuste de pesos
+\begin{frame}{Ajuste dos pesos sem retreino}{Feito pelo Claude Opus (IA generativa), a pedido do grupo}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p16]
+\cabecalho{\iIA}{O que foi feito}
+\begin{itemize}
+\item Escolha da melhor semente e mistura de 10\% dos pesos originais do DINOv2.
+\item Pesos em 8 bits: modelo 4 vezes menor.
+\end{itemize}
+\fonte{Os resultados oficiais usam a rede treinada, sem ajuste.}
+\end{cartao}
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p16]
+\begin{tabularx}{\linewidth}{@{}X r r@{}}
+ & \textmedio{Original} & \textmedio{Ajustada} \\ \midrule
+Tamanho & 88 MB & \textmedio{23 MB} \\
+AUC & 0,941 & \textmedio{0,946} \\
+Casos decididos & 72,8\% & \textmedio{75,3\%} \\ \bottomrule
+\end{tabularx}
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 17. demo
+\begin{frame}{Demonstração}{Tudo roda no seu computador}
+\begin{columns}[T,onlytextwidth]
+\column{0.63\textwidth}
+\begin{cartao}[equal height group=p17]
+\begin{itemize}
+\item A rede roda \textmedio{no navegador}; a foto não sai do computador.
+\item Modos \textmedio{Rede neural}, \textmedio{Clássica} e \textmedio{Comparar}, com foto ou câmera.
+\item Para rodar: \texttt{make setup} e \texttt{make serve-demo}.
+\end{itemize}
+\vfill
+\fonte{\iIA\ O código foi implementado com o Claude Code, assistente de programação com IA generativa (Anthropic).}
+\end{cartao}
+\column{0.35\textwidth}
+\begin{cartao}[equal height group=p17]
+\centering
+\qrOu{\LinkGithub}{2.6cm}{GitHub}
+\par\vspace{1mm}{\scriptsize\color{mdTexto2}código e modelos treinados}
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 18. ética
+\begin{frame}{Ética e limitações}{Protótipo didático, não um verificador de idade}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p18]
+\cabecalho{\iGenero}{Viés}
+A rede barra adultas \textmedio{2,7 vezes} mais que adultos.
+\end{cartao}
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p18]
+\cabecalho{\iDados}{Dados}
+Fotos de celebridades e da internet, não fotos 3×4.
+\end{cartao}
+\column{0.32\textwidth}
+\begin{cartao}[equal height group=p18]
+\cabecalho{\iPrivacidade}{Uso real}
+Exigiria documento, revisão humana e direito de contestar.
+\end{cartao}
+\end{columns}
+\end{frame}
+
+% ================================================================== 19. conclusões
+\begin{frame}{Conclusões}
+\begin{cartao}[fontupper=\normalsize\color{mdTexto}]
+\begin{enumerate}
+\setlength{\itemsep}{0.8em}
+\item A \textcolor{solATexto}{\textmedio{visão clássica não atingiu o critério}}.
+\item As \textcolor{mdPrimaria}{\textmedio{redes neurais}} erram a idade pela metade.
+\item Perto dos 18 ninguém acerta sozinho: o melhor é decidir os casos claros e \textmedio{pedir documento} no resto.
+\end{enumerate}
+\end{cartao}
+\end{frame}
+
+% ================================================================== 20. referências
+\begin{frame}{Referências principais}
+\begin{cartao}[fontupper=\tiny\color{mdTexto}]
+\begin{columns}[T,onlytextwidth]
+\column{0.485\textwidth}
+\textmedio{Ren, S. et al.} Out of the box age estimation through facial imagery: a comprehensive benchmark of vision-language models vs. out-of-the-box traditional architectures. arXiv:2602.07815, 2026.\par\vspace{0.9mm}
+\textmedio{Athar, S. et al.} Facial age estimation for age fraud detection in national ID systems. arXiv:2609.05638, 2026.\par\vspace{0.9mm}
+\textmedio{Rothe, R.; Timofte, R.; Van Gool, L.} Deep expectation of real and apparent age from a single image without facial landmarks. IJCV, 2018.\par\vspace{0.9mm}
+\textmedio{Oquab, M. et al.} DINOv2: learning robust visual features without supervision. TMLR, 2024.\par\vspace{0.9mm}
+\textmedio{Dosovitskiy, A. et al.} An image is worth 16x16 words: transformers for image recognition at scale. ICLR, 2021.\par\vspace{0.9mm}
+\textmedio{Kuprashevich, M.; Tolstykh, I.} MiVOLO: multi-input transformer for age and gender estimation. arXiv:2307.04616, 2023.\par\vspace{0.9mm}
+\textmedio{Lin, Y. et al.} FP-Age: leveraging face parsing attention for facial age estimation in the wild. arXiv:2106.11145, 2021.
+\column{0.485\textwidth}
+\textmedio{Ojala, T.; Pietikäinen, M.; Mäenpää, T.} Multiresolution gray-scale and rotation invariant texture classification with local binary patterns. IEEE TPAMI, 2002.\par\vspace{0.9mm}
+\textmedio{Ahonen, T.; Hadid, A.; Pietikäinen, M.} Face description with local binary patterns: application to face recognition. IEEE TPAMI, 2006.\par\vspace{0.9mm}
+\textmedio{Dalal, N.; Triggs, B.} Histograms of oriented gradients for human detection. CVPR, 2005.\par\vspace{0.9mm}
+\textmedio{Guo, G. et al.} Human age estimation using bio-inspired features. CVPR, 2009.\par\vspace{0.9mm}
+\textmedio{Wu, W.; Peng, H.; Yu, S.} YuNet: a tiny millisecond-level face detector. Machine Intelligence Research, 2023.\par\vspace{0.9mm}
+\textmedio{Wortsman, M. et al.} Robust fine-tuning of zero-shot models. CVPR, 2022.\par\vspace{0.9mm}
+\textmedio{NIST IR 8525.} Face analysis technology evaluation: age estimation and verification, 2024.\par\vspace{0.9mm}
+\textmedio{Brasil.} Lei nº 13.709/2018 (LGPD) e Lei nº 15.211/2025 (ECA Digital).
+\end{columns}
+\end{cartao}
+\end{frame}
+
+% ================================================================== 21. final
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[mdPrimaria] (current page.north west) rectangle ([yshift=-3.1cm]current page.north east);
+  \node[anchor=north west, inner sep=0pt, text width=14cm] at ([xshift=9mm, yshift=-9mm]current page.north west)
+    {{\color{white}\leve\fontsize{28}{30}\selectfont Obrigado!}\\[2.5mm]{\color{mdPrimaria100}\small \Autores}};
+\end{tikzpicture}
+\vspace*{2.6cm}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p22]
+\begin{minipage}[c]{0.56\linewidth}
+\cabecalho{\iVideo}{Vídeo no YouTube}
+\scriptsize\linkOu{\LinkVideo}{link do vídeo}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.4\linewidth}\raggedleft\qrOu{\LinkVideo}{2.4cm}{vídeo}\end{minipage}
+\end{cartao}
+\column{0.49\textwidth}
+\begin{cartao}[equal height group=p22]
+\begin{minipage}[c]{0.56\linewidth}
+\cabecalho{\iCodigo}{Código no GitHub}
+{\tiny\linkOu{\LinkGithub}{GitHub}}\par\vspace{1mm}
+{\scriptsize\color{mdTexto2}Modelos treinados em \texttt{models/}; demo com \texttt{make serve-demo}.}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.4\linewidth}\raggedleft\qrOu{\LinkGithub}{2.4cm}{GitHub}\end{minipage}
+\end{cartao}
+\end{columns}
+\end{frame}}
+
+\end{document}

@@ -1,0 +1,231 @@
+% Pôster do trabalho: A1 (594 × 841 mm), duas colunas, Roboto, Material Design 2.
+% Compilar com LuaLaTeX nesta pasta:  latexmk -lualatex poster.tex   (ou: make -C entregas poster)
+% O log informa a altura das colunas ("ALTURA"), para equilibrar o conteúdo se algo mudar.
+\documentclass{article}
+\usepackage[paperwidth=594mm, paperheight=841mm, left=22mm, right=22mm, top=0mm, bottom=16mm, nohead, nofoot]{geometry}
+\newcommand{\FontesDir}{../fontes/}
+\input{../comum/material.tex}
+\input{../comum/dados.tex}
+\input{../comum/diagramas.tex}
+\usepackage[brazilian]{babel}
+\usepackage{graphicx,booktabs,tabularx,colortbl,array,adjustbox,enumitem}
+\usepackage[protrusion=true,expansion=true]{microtype}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../figuras/poster/}{../figuras/}}
+\hypersetup{pdftitle={\Titulo\ \Subtitulo}, pdfauthor={Arthur Erpen, João Vitor dos Santos, Luiz Roberto Scolari}}
+
+% ------------------------------------------------------------------ escala tipográfica do pôster
+\makeatletter
+\renewcommand{\normalsize}{\@setfontsize\normalsize{19pt}{25pt}}
+\renewcommand{\small}{\@setfontsize\small{16.5pt}{21pt}}
+\renewcommand{\footnotesize}{\@setfontsize\footnotesize{14.5pt}{18.5pt}}
+\renewcommand{\scriptsize}{\@setfontsize\scriptsize{13pt}{16.5pt}}
+\renewcommand{\tiny}{\@setfontsize\tiny{11pt}{13.5pt}}
+\renewcommand{\large}{\@setfontsize\large{23pt}{28pt}}
+\renewcommand{\Large}{\@setfontsize\Large{28pt}{34pt}}
+\renewcommand{\LARGE}{\@setfontsize\LARGE{34pt}{40pt}}
+\renewcommand{\huge}{\@setfontsize\huge{44pt}{50pt}}
+\renewcommand{\Huge}{\@setfontsize\Huge{58pt}{64pt}}
+\makeatother
+\normalsize
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\pagestyle{empty}
+\pagecolor{mdFundo}
+\color{mdTexto}
+
+\setlength{\mdArc}{3mm}
+\setlength{\mdPad}{7mm}
+\setlength{\mdSombra}{1.0mm}
+\newlength{\coluna}\setlength{\coluna}{263mm}
+\newlength{\espaco}\setlength{\espaco}{5mm}
+\newlength{\alturaColunas}\setlength{\alturaColunas}{628mm} % altura fixa: as duas colunas terminam juntas
+\newtcolorbox{cartao}[1][]{md cartao, halign=justify, #1}
+\renewcommand{\cabecalho}[3][mdPrimaria]{{\color{#1}\medio\Large\raisebox{-0.14em}{\scalebox{1.12}{#2}}\hspace{0.35em}#3}\par\vspace{3.5mm}}
+\newcommand{\legenda}[1]{\par\vspace{2mm}{\color{mdTexto2}\footnotesize #1}\par}
+\newcommand{\grande}[3][mdPrimaria]{{\color{#1}\leve\fontsize{50}{52}\selectfont #2}\par\vspace{1.2mm}{\color{mdTexto2}\footnotesize #3}}
+\setlist{itemsep=1.5mm, topsep=0.8mm, parsep=0pt, leftmargin=1.05em}
+\setlist[itemize]{label=\raisebox{0.2em}{\tikz\fill[mdPrimaria] (0,0) circle (0.19em);}}
+\renewcommand{\arraystretch}{1.2}
+\arrayrulecolor{mdDivisor}
+
+\begin{document}
+
+% ================================================================== cabeçalho ("app bar" proeminente)
+\newsavebox{\caixaCabecalho}
+\begin{lrbox}{\caixaCabecalho}
+\begin{minipage}{\textwidth}
+\begin{tcolorbox}[enhanced, sharp corners, colback=mdPrimaria, colframe=mdPrimaria, boxrule=0pt,
+    grow to left by=22mm, grow to right by=22mm, left=22mm, right=22mm, top=14mm, bottom=12mm,
+    fuzzy shadow={0mm}{-1.5mm}{0mm}{2mm}{black!30!white}, before skip=0pt, after skip=0pt]
+\begin{minipage}[c]{438mm}
+\sobretitulo[mdPrimaria100]{\Disciplina\ \textperiodcentered\ UFSC \textperiodcentered\ \Ano}\par\vspace{5mm}
+{\color{white}\leve\fontsize{96}{100}\selectfont \Titulo}\par\vspace{4mm}
+{\color{white}\leve\fontsize{31}{37}\selectfont \Subtitulo}\par\vspace{8mm}
+{\color{white}\medio\fontsize{25}{30}\selectfont \Autores}\par\vspace{2mm}
+{\color{mdPrimaria100}\fontsize{20}{25}\selectfont \Professor\ \textperiodcentered\ \Instituicao}
+\end{minipage}\hfill
+\begin{minipage}[c]{86mm}
+\begin{tcolorbox}[md cartao, halign=center, left=5mm, right=5mm, top=5mm, bottom=4mm]
+\qrOu{\LinkGithub}{70mm}{GitHub}\par\vspace{2.5mm}
+{\color{mdTexto2}\footnotesize\medio código, modelos e demo}
+\end{tcolorbox}
+\end{minipage}
+\end{tcolorbox}
+\end{minipage}
+\end{lrbox}
+\noindent\usebox{\caixaCabecalho}\par\vspace{9mm}
+
+% ================================================================== coluna esquerda
+\newsavebox{\colunaEsquerda}\newsavebox{\colunaDireita}\newsavebox{\caixaRodape}
+\begin{lrbox}{\colunaEsquerda}
+\begin{minipage}[t][\alturaColunas][t]{\coluna}\vspace{0pt}
+% ------------------------------------------------------------------ problema
+\begin{cartao}
+\cabecalho{\iLei}{O problema}
+\textmedio{A pessoa da foto tem 18 anos ou mais?} O ECA Digital (Lei 15.211/2025) exige verificação de idade confiável, e o rosto é dado biométrico sensível (LGPD). Perto dos 18 é difícil: entre 16 e 20 anos o rosto muda pouco e os rótulos têm ruído.
+\par\vspace{2.5mm}
+\textmedio{Objetivo:} comparar \textcolor{solATexto}{\textmedio{visão clássica (A)}} e \textcolor{mdPrimaria}{\textmedio{redes neurais (B)}} com os mesmos dados, a mesma divisão e o mesmo pré-processamento.
+\end{cartao}
+\par\vspace{\espaco}\vfill
+% ------------------------------------------------------------------ dados
+\begin{cartao}
+\cabecalho{\iDados}{Dados e pré-processamento}
+\begin{minipage}[t]{0.43\linewidth}\vspace{0pt}
+\grande{24.751}{rostos alinhados, 24,8\% de menores}
+\par\vspace{4mm}
+\begin{itemize}
+\item IMDB-clean (atores, idade real) e LAGENDA (pessoas comuns, idade aparente).
+\item Rostos por idade, em cada base: 150 de 0 a 12 anos; 600 de 13 a 25; 100 de 26 em diante.
+\item Treino: 17.675 rostos; validação: 3.528; teste: 3.548, sem repetir pessoas.
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.55\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{histograma}
+\end{minipage}
+\par\vspace{4mm}
+\textmedio{Pré-processamento comum}, igual para A e B:
+\par\vspace{3mm}
+{\centering\adjustbox{max width=\linewidth}{\DiagramaPipeline}\par}
+\end{cartao}
+\par\vspace{\espaco}\vfill
+% ------------------------------------------------------------------ solução A
+\begin{cartao}
+\cabecalho[solATexto]{\iTextura}{Solução A: visão computacional clássica}
+{\centering\includegraphics[width=0.88\linewidth]{caracteristicas}\par}
+\par\vspace{2.5mm}
+O rosto é transformado em números por \textmedio{fórmulas fixas}, escolhidas por pessoas, e um classificador aprende a separar menores de adultos a partir deles.
+\begin{itemize}
+\item \textmedio{Características}: LBP mede a textura da pele, HOG as bordas (contorno do rosto, sulcos) e Gabor as linhas finas, como rugas.
+\item \textmedio{Classificador}: o PCA resume milhares de números em 256, e SVM, Random Forest ou k-NN decidem.
+\item \textmedio{Seis combinações testadas}, chamadas A1 a A6 (por exemplo, só LBP, só HOG ou as duas juntas). A melhor foi a \textmedio{A6}: LBP + HOG + Gabor com SVM.
+\end{itemize}
+\legenda{Baseada em Ojala et al. (2002), Ahonen et al. (2006), Dalal e Triggs (2005) e Guo et al. (2009).}
+\end{cartao}
+\par\vspace{\espaco}\vfill
+% ------------------------------------------------------------------ solução B
+\begin{cartao}
+\cabecalho{\iRede}{Solução B: redes neurais}
+\begin{minipage}[t]{0.61\linewidth}\vspace{0pt}
+A rede recebe a imagem e \textmedio{aprende sozinha} quais padrões indicam a idade.
+\begin{itemize}
+\item \textmedio{B1}: rede convolucional pequena, treinada do zero só com os nossos rostos.
+\item \textmedio{B2}: o DINOv2, uma rede já treinada em 142 milhões de imagens comuns (sem nada sobre idade), ajustada para estimar idade.
+\item A B2 tem duas versões: \textmedio{B2-reg} prevê a idade direto; \textmedio{B2-dex} dá uma probabilidade para cada idade de 0 a 100 (gráfico ao lado), e somando as de 18 em diante sai a chance de ser maior.
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.37\linewidth}\vspace{30mm}
+\includegraphics[width=\linewidth]{dex}
+\end{minipage}
+\par\vspace{1mm}\legenda{Baseada em Rothe et al. (2018), que criou o DEX, e Oquab et al. (2024), o DINOv2. O gráfico é uma ilustração.}
+\end{cartao}
+\par\vspace{\espaco}\vfill
+
+\end{minipage}
+\end{lrbox}
+
+% ================================================================== coluna direita
+\begin{lrbox}{\colunaDireita}
+\begin{minipage}[t][\alturaColunas][t]{\coluna}\vspace{0pt}
+% ------------------------------------------------------------------ métricas
+\begin{cartao}
+\cabecalho{\iRegua}{Métricas}
+\begin{itemize}
+\item \textmedio{Acurácia}: de cada 100 rostos, quantos foram classificados certo. Engana neste problema: 75\% do teste são adultos, então um modelo que sempre responde “maior” já teria 75\%.
+\item \textmedio{Acurácia balanceada}: o acerto nos menores e o acerto nos adultos, medidos separadamente, e depois a média dos dois. Quem sempre responde “maior” acerta 100\% dos adultos e 0\% dos menores, e fica com só 50\%. \textmedio{Meta da clássica:~≥~80\%.}
+\item \textmedio{Adultos barrados}: ajusta-se o modelo para deixar passar no máximo 5\% dos menores e conta-se quantos adultos ficam de fora. Quanto menor, melhor. \textmedio{Meta:~≤~30\%.}
+\item \textmedio{AUC}: sorteando um adulto e um menor, a chance de o modelo dar escore maior ao adulto. 1 é acertar sempre; 0,5 é o mesmo que tirar no cara ou coroa.
+\item \textmedio{MAE}: quantos anos, em média, a idade estimada erra, para mais ou para menos.
+\end{itemize}
+\end{cartao}
+\par\vspace{\espaco}\vfill
+% ------------------------------------------------------------------ resultados
+\begin{cartao}
+\cabecalho{\iGrafico}{Resultados no teste}
+{\small
+\setlength{\tabcolsep}{4.5mm}
+\setlength{\tabcolsep}{3.5mm}
+\begin{tabularx}{\linewidth}{@{}X r r r r r@{}}
+\textmedio{Modelo} & \textmedio{MAE} & \textmedio{AUC} & \textmedio{Acurácia} & \textmedio{Acur. bal.} & \textmedio{Adultos barr.} \\ \midrule
+\pontoCor{solA}\ A6 · clássica (SVM) & 10,16 & 0,860 & 74,1\% & 77,1\% & 54,0\% \\
+\pontoCor{corB1}\ B1 · CNN do zero & 6,17 & 0,914 & 81,4\% & 82,9\% & 39,7\% \\
+\pontoCor{mdPrimariaClara}\ B2-reg · DINOv2 & \textmedio{5,11} & 0,940 & \textmedio{86,0\%} & \textmedio{85,7\%} & 32,7\% \\
+\pontoCor{solB}\ B2-dex · DINOv2 + DEX & 5,12 & \textmedio{0,941} & 83,3\% & 84,8\% & \textmedio{31,3\%} \\ \bottomrule
+\end{tabularx}
+\par\vspace{1mm}{\color{mdTexto2}\footnotesize Teste com 3.548 rostos, avaliado uma única vez. A6: MAE do A6-reg.}\par}
+\vspace{5mm}
+\includegraphics[width=\linewidth]{aceitacao_idade}
+\legenda{Classificados como maiores por idade real (\tbal): entre 14 e 17 anos, os três aceitam 21–24\%.}
+\end{cartao}
+\par\vspace{\espaco}\vfill
+% ------------------------------------------------------------------ três saídas
+\begin{cartao}
+\cabecalho{\iChecagem}{Decisão em três saídas}
+\includegraphics[width=\linewidth]{decisao_tres_saidas}
+\par\vspace{4mm}
+\begin{minipage}[t]{0.32\linewidth}\centering\grande{73\%}{decididos pela B2-dex}\end{minipage}\hfill
+\begin{minipage}[t]{0.32\linewidth}\centering\grande[solATexto]{52\%}{decididos pela A6-bin}\end{minipage}\hfill
+\begin{minipage}[t]{0.32\linewidth}\centering\grande[mdSecundariaEscura]{3,5\%}{menores aceitos (B2-dex)}\end{minipage}
+\end{cartao}
+\par\vspace{\espaco}\vfill
+% ------------------------------------------------------------------ conclusões
+\begin{cartao}[colback=mdPrimaria50, colframe=mdPrimaria50]
+\cabecalho{\iIdeia}{Conclusões}
+\begin{itemize}
+\item \textcolor{solATexto}{\textmedio{A visão clássica não deu certo}}: 77,1\% de acurácia balanceada (meta:~≥~80\%) e 54\% dos adultos barrados (meta:~≤~30\%). LBP e HOG medem rugas e poros, que quase não mudam entre 16 e 20 anos.
+\item As \textcolor{mdPrimaria}{\textmedio{redes neurais}} erram a idade pela metade (MAE de 5,1 contra 10,2 anos), com diferença significativa (McNemar, p = 8,6·10\sups{−32}). Ren et al. (2026) e Athar et al. (2026) apontam na mesma direção.
+\item Na fronteira ninguém acerta sozinho: o melhor é decidir os casos claros e pedir documento no resto.
+\item A B2-dex barra adultas 2,7 vezes mais que adultos: é um protótipo didático, não um verificador.
+\end{itemize}
+\end{cartao}
+\end{minipage}
+\end{lrbox}
+
+% ================================================================== rodapé
+\begin{lrbox}{\caixaRodape}
+\begin{minipage}{\textwidth}
+\begin{tcolorbox}[md cartao, left=9mm, right=9mm, top=6mm, bottom=6mm]
+\begin{minipage}[c]{46mm}\centering\qrOu{\LinkVideo}{40mm}{vídeo}\par\vspace{1.5mm}{\scriptsize\medio\color{mdTexto2}vídeo no YouTube}\end{minipage}\hspace{8mm}%
+\begin{minipage}[c]{318mm}
+\scriptsize
+{\color{mdPrimaria}\medio\footnotesize Referências}\par\vspace{1.2mm}
+\textmedio{Ren, S. et al.} Out of the box age estimation through facial imagery. arXiv:2602.07815, 2026. \textmedio{Athar, S. et al.} Facial age estimation for age fraud detection in national ID systems. arXiv:2609.05638, 2026. \textmedio{Rothe, R.; Timofte, R.; Van Gool, L.} Deep expectation of real and apparent age from a single image without facial landmarks. IJCV, 2018. \textmedio{Oquab, M. et al.} DINOv2: learning robust visual features without supervision. TMLR, 2024. \textmedio{Ojala, T. et al.} Local binary patterns. IEEE TPAMI, 2002. \textmedio{Ahonen, T. et al.} Face description with local binary patterns. IEEE TPAMI, 2006. \textmedio{Dalal, N.; Triggs, B.} Histograms of oriented gradients. CVPR, 2005. \textmedio{Guo, G. et al.} Human age estimation using bio-inspired features. CVPR, 2009. \textmedio{Wu, W. et al.} YuNet. Machine Intelligence Research, 2023. \textmedio{Kuprashevich, M.; Tolstykh, I.} MiVOLO (LAGENDA). arXiv:2307.04616, 2023. \textmedio{Lin, Y. et al.} FP-Age (IMDB-clean). arXiv:2106.11145, 2021. \textmedio{NIST IR 8525}, 2024.
+\end{minipage}\hfill
+\begin{minipage}[c]{138mm}
+\scriptsize
+{\color{mdPrimaria}\medio\footnotesize\iIA\ Uso de IA generativa}\par\vspace{1.2mm}
+O código foi implementado com o Claude Code (Anthropic). O ajuste de pesos sem retreino do B2-dex foi feito pelo Claude Opus 5.5, a pedido do grupo, que também auxiliou na redação e na diagramação deste pôster.\par\vspace{2mm}
+{\color{mdPrimaria}\medio\footnotesize\iLink\ Links}\par\vspace{1mm}
+Código: \linkOu{\LinkGithub}{GitHub}\\
+Slides: \linkOu{\LinkSlides}{Google Slides}
+\end{minipage}
+\end{tcolorbox}
+\end{minipage}
+\end{lrbox}
+
+\typeout{ALTURA (pt) cabecalho=\the\dimexpr\ht\caixaCabecalho+\dp\caixaCabecalho\relax\space esquerda=\the\dimexpr\ht\colunaEsquerda+\dp\colunaEsquerda\relax\space direita=\the\dimexpr\ht\colunaDireita+\dp\colunaDireita\relax\space rodape=\the\dimexpr\ht\caixaRodape+\dp\caixaRodape\relax}
+\noindent\usebox{\colunaEsquerda}\hfill\usebox{\colunaDireita}
+\vfill
+\noindent\usebox{\caixaRodape}
+
+\end{document}

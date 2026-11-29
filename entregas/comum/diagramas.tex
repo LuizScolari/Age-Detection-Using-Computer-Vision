@@ -1,0 +1,53 @@
+% Diagramas em TikZ compartilhados. As medidas estão em em, então escalam com a fonte do documento.
+% Precisam de material.tex carregado antes e de rosto_medio.png no \graphicspath.
+
+% ------------------------------------------------------------------ pipeline das duas soluções
+% \DiagramaPipeline: foto -> detecção -> alinhamento -> rosto 128x128 -> A (clássica) / B (redes) -> decisão
+\newcommand{\DiagramaPipeline}{%
+\begin{tikzpicture}[
+    font=\small, node distance=1.1em and 1.2em,
+    etapa/.style={rounded corners=0.3em, fill=white, draw=mdDivisor, line width=0.5pt, align=center,
+      inner sep=0.45em, text width=##1, minimum height=3.6em},
+    etapa/.default=6.2em,
+    solucao/.style={rounded corners=0.3em, fill=##1, align=left, inner sep=0.5em, text width=15.5em,
+      minimum height=3.3em},
+    seta/.style={-{Stealth[length=0.45em]}, line width=0.8pt, color=mdTexto2},
+    rotulo/.style={font=\footnotesize\medio, color=mdTexto2}]
+  \node[etapa=5.0em] (foto) {{\Large\iCamera}\\ foto};
+  \node[etapa, right=of foto] (det) {{\Large\iRecorte}\\ YuNet: caixa\\ e 5 pontos};
+  \node[etapa=6.6em, right=of det] (ali) {{\Large\iAjuste}\\ similaridade até\\ o template};
+  \node[right=of ali, inner sep=0pt] (rosto) {\includegraphics[height=4.4em]{rosto_medio.png}};
+  \node[rotulo, below=0.15em of rosto] {128×128};
+  \node[solucao=solA50, right=2.2em of rosto, yshift=2.55em] (A) {%
+    {\color{solATexto}\medio\iTextura\ Solução A · clássica}\\[0.1em]
+    {\footnotesize cinza + CLAHE \seta\ LBP, HOG, Gabor \seta\ PCA \seta\ SVM, RF ou k-NN}};
+  \node[solucao=solB50, right=2.2em of rosto, yshift=-2.55em] (B) {%
+    {\color{mdPrimaria}\medio\iRede\ Solução B · redes neurais}\\[0.1em]
+    {\footnotesize RGB + augmentation \seta\ CNN do zero ou DINOv2 \seta\ regressão ou DEX}};
+  \draw[seta] (foto) -- (det);
+  \draw[seta] (det) -- (ali);
+  \draw[seta] (ali) -- (rosto);
+  \draw[seta] (rosto.east) -- ++(0.9em,0) |- (A.west);
+  \draw[seta] (rosto.east) -- ++(0.9em,0) |- (B.west);
+\end{tikzpicture}}
+
+% ------------------------------------------------------------------ régua da decisão em três saídas
+% \DiagramaDecisao{largura}: escore de 0 a 1 com as três zonas (valores de τ do B2-dex no teste)
+\newcommand{\DiagramaDecisao}[1]{%
+\begin{tikzpicture}[font=\footnotesize, x=#1]
+  \def\ti{0.449}\def\ts{0.883}\def\alturaBarra{1.3em}
+  \fill[decMenor, rounded corners=0.25em] (0,0) rectangle (\ti,\alturaBarra);
+  \fill[decMenor] (0.2,0) rectangle (\ti,\alturaBarra);
+  \fill[decInconc] (\ti,0) rectangle (\ts,\alturaBarra);
+  \fill[decMaior, rounded corners=0.25em] (\ts,0) rectangle (1,\alturaBarra);
+  \fill[decMaior] (\ts,0) rectangle (0.95,\alturaBarra);
+  \draw[white, line width=1.2pt] (\ti,0) -- (\ti,\alturaBarra) (\ts,0) -- (\ts,\alturaBarra);
+  \draw[mdTexto, line width=0.6pt] (\ti,\alturaBarra) -- ++(0,0.35em) (\ts,\alturaBarra) -- ++(0,0.35em);
+  \node[above, text=mdTexto, inner sep=0.15em] at (\ti,1.35*\alturaBarra) {\tinf\ = 0,45};
+  \node[above, text=mdTexto, inner sep=0.15em] at (\ts,1.35*\alturaBarra) {\tseg\ = 0,88};
+  \node[below right, text=mdTexto, font=\footnotesize\medio, inner xsep=0pt] at (0,0) {\barraCor{decMenor}\ menor};
+  \node[below right, text=mdTexto, font=\footnotesize\medio, align=left, inner xsep=0pt] at (\ti+0.015,0)
+    {\barraCor{decInconc}\ inconclusivo\\[-0.15em]{\scriptsize\leve\color{mdTexto2}pedir documento}};
+  \node[below left, text=mdTexto, font=\footnotesize\medio, inner xsep=0pt] at (1,0) {maior\ \barraCor{decMaior}};
+  \node[below right, text=mdTexto2, font=\scriptsize, inner xsep=0pt] at (0,-2.6em) {escore P(≥ 18) do B2-dex: 0 à esquerda, 1 à direita};
+\end{tikzpicture}}
