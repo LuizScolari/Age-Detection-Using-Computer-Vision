@@ -13,7 +13,7 @@ from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score,
 
 from src.common.config import ROOT, load_config
 from src.common.metrics import (GROUP_NAMES, age_group, binary_metrics, bootstrap_ci, regression_metrics,
-                                tune_threshold)
+                                three_way_metrics, tune_lower_threshold, tune_threshold)
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -62,7 +62,7 @@ def mcnemar(y, a, b):
     return n01, n10, binomtest(n01, n01 + n10, 0.5).pvalue if n01 + n10 else 1.0
 
 
-def evaluate_model(name, df, max_minors):
+def evaluate_model(name, df, max_minors, max_adults=0.05):
     va, te = df[df.split == "val"], df[df.split == "test"]
     use_p = df.p_adult.notna().all()
     col = "p_adult" if use_p else "age_pred"
@@ -72,6 +72,11 @@ def evaluate_model(name, df, max_minors):
     tau_bal = tune_threshold(av, sv, grid) if name != "baseline" else 0.5
     tau_seg = tune_threshold(av, sv, grid, max_minors) if name != "baseline" else 0.5
     row = {"model": name, "score": col, "tau_bal": tau_bal, "tau_seg": tau_seg}
+    # Decisão em três saídas (§3.3): "maior" acima de τ_seg (≤ 5% de menores aceitos na validação), "menor" abaixo
+    # de τ_inf (≤ 5% de adultos barrados na validação) e "inconclusivo" entre os dois (vai para documento)
+    tau_inf = min(tune_lower_threshold(av, sv, grid, max_adults), tau_seg) if name != "baseline" else 0.5
+    row["tau_inf"] = tau_inf
+    row.update({f"{k}@3": v for k, v in three_way_metrics(at, st, tau_inf, tau_seg).items()})
     if df.age_pred.notna().all():
         row.update(regression_metrics(at, te.age_pred.values))
         row["MAE_ci"] = bootstrap_ci(at, te.age_pred.values, lambda a, p: np.abs(p - a).mean())
@@ -135,7 +140,8 @@ def fig_mae_by_group(preds, models, out):
 
 
 def fig_pred_vs_true(preds, models, out):
-    fig, axes = plt.subplots(2, 3, figsize=(11, 7), sharex=True, sharey=True)
+    ncols = int(np.ceil(len(models) / 2))
+    fig, axes = plt.subplots(2, ncols, figsize=(3.7 * ncols, 7), sharex=True, sharey=True, squeeze=False)
     for ax, m in zip(axes.ravel(), models):
         te = preds[m][preds[m].split == "test"]
         ax.scatter(te.age_true, te.age_pred, s=3, alpha=0.25, color=color_of(m, models), linewidths=0)
@@ -147,6 +153,8 @@ def fig_pred_vs_true(preds, models, out):
         ax.set_title(m, loc="left")
         ax.set_xlim(0, 95)
         ax.set_ylim(0, 95)
+    for ax in axes.ravel()[len(models):]:
+        ax.set_visible(False)
     axes[0, 0].legend(loc="upper left")
     fig.supxlabel("idade real")
     fig.supylabel("idade prevista")
@@ -291,6 +299,59 @@ def fig_examples(preds, results, model, out, n=6):
     plt.close(fig)
 
 
+def fig_three_way(preds, results, models, out):
+    """Decisão em três saídas por idade real (teste): % maior / inconclusivo / menor, melhor A e melhor B."""
+    fig, axes = plt.subplots(1, len(models), figsize=(6 * len(models), 3.8), sharey=True, squeeze=False)
+    colors = {"maior": PALETTE[0], "inconclusivo": GRID, "menor": PALETTE[1]}
+    for ax, m in zip(axes[0], models):
+        r = results.loc[m]
+        te = preds[m][preds[m].split == "test"]
+        te = te[te.age_true.between(5, 35)]
+        s = te[r.score]
+        lab = np.where(s >= r.tau_seg, "maior", np.where(s < r.tau_inf, "menor", "inconclusivo"))
+        frac = pd.crosstab(te.age_true, lab, normalize="index").reindex(columns=list(colors), fill_value=0) * 100
+        bottom = np.zeros(len(frac))
+        for c, col in colors.items():
+            ax.bar(frac.index, frac[c], bottom=bottom, color=col, width=0.85, label=c)
+            bottom += frac[c].values
+        ax.axvline(17.5, color=TEXT, lw=1, ls="--")
+        ax.set_title(f"{m}: decisão em três saídas (teste)", loc="left", fontsize=10)
+        ax.set_xlabel("idade real")
+        ax.grid(False)
+    axes[0, 0].set_ylabel("% dos rostos")
+    axes[0, -1].legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3)
+    fig.tight_layout()
+    fig.savefig(out / "decisao_tres_saidas.png")
+    plt.close(fig)
+
+
+def seeds_table(cfg, results, max_minors, max_adults):
+    """Média ± desvio entre a semente principal e as repetições em predictions/seeds/ (só modelos B)."""
+    seed_dir = cfg["paths"]["predictions"] / "seeds"
+    files = sorted(seed_dir.glob("*_s*.csv")) if seed_dir.exists() else []
+    if not files:
+        return ""
+    rows = []
+    for f in files:
+        df = pd.read_csv(f)
+        base = f.stem.rsplit("_s", 1)[0]
+        rows.append({"base": base, **evaluate_model(f.stem, df, max_minors, max_adults)})
+    for base in {r["base"] for r in rows}:
+        if base in results.index:
+            rows.append({"base": base, **results.loc[base].to_dict(), "model": base})
+    df = pd.DataFrame(rows)
+    cols = {"MAE": "MAE", "auc": "AUC", "bal_acc_%@bal": "Acur. bal. em τ_bal (%)",
+            "adultos_barrados_%@seg": "Adultos barrados em τ_seg (%)", "decididos_%@3": "Decididos, 3 saídas (%)"}
+    lines = ["| Modelo | n sementes | " + " | ".join(cols.values()) + " |", "|" + "---|" * (len(cols) + 2)]
+    for base, g in df.groupby("base"):
+        cells = [f"{g[c].mean():.3f} ± {g[c].std(ddof=1):.3f}" if c == "auc" else f"{g[c].mean():.2f} ± {g[c].std(ddof=1):.2f}"
+                 for c in cols]
+        lines.append(f"| {base} | {len(g)} | " + " | ".join(cells) + " |")
+    df.drop(columns=[c for c in df.columns if c.endswith("_ci")]).round(4).to_csv(
+        cfg["paths"]["results"] / "test_metrics_seeds.csv", index=False)
+    return "\n".join(lines)
+
+
 def fmt_ci(ci, d=1):
     return f"[{ci[0]:.{d}f}, {ci[1]:.{d}f}]"
 
@@ -301,7 +362,8 @@ def main():
     preds = load_predictions(cfg)
     add_baseline(preds, cfg)
     max_minors = cfg["decision"]["max_minors_accepted"]
-    results = pd.DataFrame([evaluate_model(n, d, max_minors) for n, d in preds.items()]).set_index("model")
+    max_adults = cfg["decision"]["max_adults_blocked"]
+    results = pd.DataFrame([evaluate_model(n, d, max_minors, max_adults) for n, d in preds.items()]).set_index("model")
     results.drop(columns=["MAE_ci", "bal_acc_ci"]).round(4).to_csv(out_res / "test_metrics.csv")
 
     # Tabela de qualidade (§8.3)
@@ -348,20 +410,37 @@ def main():
                    and results.loc[m, "adultos_barrados_%@seg"] <= 30]
         extra.append(f"Modelos A que atingem o critério no teste: {', '.join(passing) if passing else 'nenhum'}.")
 
+    lines3 = ["| Modelo | Decididos ↑ | Menores aceitos ↓ | Adultos barrados ↓ | Inconclusivos (menores) | "
+              "Inconclusivos (adultos) ↓ | Acerto entre decididos ↑ | τ_inf | τ_seg |", "|" + "---|" * 9]
+    for m in order[1:]:
+        r = results.loc[m]
+        lines3.append(f"| {m} | {r['decididos_%@3']:.1f}% | {r['menores_aceitos_%@3']:.1f}% | "
+                      f"{r['adultos_barrados_%@3']:.1f}% | {r['inconclusivos_menores_%@3']:.1f}% | "
+                      f"{r['inconclusivos_adultos_%@3']:.1f}% | {r['acerto_decididos_%@3']:.1f}% | "
+                      f"{r.tau_inf:.3g} | {r.tau_seg:.3g} |")
+    table3 = "\n".join(lines3)
+
+    seeds_md = seeds_table(cfg, results, max_minors, max_adults)
+
     sub = subgroup_table(preds, results)
     sub_out = sub.copy()
     sub_out["bal_acc_ci"] = sub_out.bal_acc_ci.map(fmt_ci)
     sub_out.round(2).to_csv(out_res / "test_subgroups.csv", index=False)
     sub_lines = ["| Modelo | Grupo | n | Acur. bal. [IC 95%] | Menores aceitos | Adultos barrados | MAE |",
                  "|---|---|---|---|---|---|---|"]
-    for r in sub.itertuples():
+    for _, r in sub.iterrows():                       # acesso por nome (colunas com "%" não viram atributos)
         if r.model in (best_a, best_b) or r.model in MAIN_MODELS:
-            mae = f"{r.MAE:.2f}" if pd.notna(getattr(r, "MAE", np.nan)) else "—"
-            sub_lines.append(f"| {r.model} | {r.grupo} | {r.n} | {r._4:.1f}% {fmt_ci(r.bal_acc_ci)} | "
-                             f"{r._6:.1f}% | {r._7:.1f}% | {mae} |")
+            mae = f"{r['MAE']:.2f}" if pd.notna(r.get("MAE", np.nan)) else "—"
+            sub_lines.append(f"| {r.model} | {r.grupo} | {r.n} | {r['bal_acc_%']:.1f}% {fmt_ci(r.bal_acc_ci)} | "
+                             f"{r['menores_aceitos_%']:.1f}% | {r['adultos_barrados_%']:.1f}% | {mae} |")
 
-    (out_res / "resultados.md").write_text("## Teste\n\n" + table + "\n" + "\n".join(extra) +
-                                           "\n\n## Subgrupos (teste, τ_bal)\n\n" + "\n".join(sub_lines) + "\n")
+    (out_res / "resultados.md").write_text(
+        "## Teste\n\n" + table + "\n" + "\n".join(extra) +
+        "\n\n## Decisão em três saídas (teste)\n\n\"Maior\" se o escore ≥ τ_seg; \"menor\" se < τ_inf; senão "
+        "\"inconclusivo\" (verificação com documento). Limiares da validação: ≤ 5% de menores aceitos e ≤ 5% de "
+        "adultos barrados. Taxas em % de cada classe real.\n\n" + table3 +
+        ("\n\n## Repetições com outras sementes (teste)\n\n" + seeds_md if seeds_md else "") +
+        "\n\n## Subgrupos (teste, τ_bal)\n\n" + "\n".join(sub_lines) + "\n")
     print(table)
     print("\n".join(extra))
 
@@ -372,6 +451,7 @@ def main():
     fig_roc(preds, results, models, out_fig)
     fig_confusions(preds, results, models, out_fig)
     fig_curves(cfg, out_fig)
+    fig_three_way(preds, results, [m for m in (best_a, best_b) if m], out_fig)
     for m in {best_a, best_b} - {None}:
         fig_examples(preds, results, m, out_fig)
 

@@ -2,7 +2,8 @@
 __pycache__/
 *.pyc
 /data/
-/models/
+# pesos treinados ficam no repositório (README §13.0); só as sementes extras (342 MB) ficam fora
+/models/seeds/
 *.npy
 *.npz
 .ipynb_checkpoints/
@@ -17,3 +18,6 @@ reports/figures/exemplos*
 reports/figures/mosaico*
 # anotações individuais
 ANOTACOES.md
+# demo do navegador: só o node_modules fica fora. demo/vendor/ e demo/models/ são versionados
+# para a demo rodar sem npm e sem exportar o ONNX (regerar com `make web`)
+demo/node_modules/

@@ -1,0 +1,16 @@
+model,train_s,model_ms,total_ms,size_MB,params_or_sv
+A1-bin,31.5,9.88,11.0,18.03,12348 vetores de suporte
+A1-reg,40.6,10.48,11.61,20.36,14321 vetores de suporte
+A2-bin,32.3,7.73,8.85,21.91,12129 vetores de suporte
+A2-reg,46.6,8.56,9.68,27.26,16580 vetores de suporte
+A3-bin,35.5,14.81,15.94,25.64,12080 vetores de suporte
+A3-reg,41.3,15.32,16.45,28.04,14121 vetores de suporte
+A4-bin,6.1,32.05,33.18,30.62,
+A4-reg,16.4,33.68,34.8,34.72,
+A5-bin,0.0,94.92,96.04,28.53,
+A5-reg,0.0,92.47,93.59,20.1,
+A6-bin,30.6,35.75,36.88,26.51,11957 vetores de suporte
+A6-reg,41.2,36.11,37.23,28.92,13999 vetores de suporte
+B1,244.0,2.37,3.49,4.75,1.18 M parâmetros
+B2-reg,633.0,12.31,13.44,87.13,21.76 M parâmetros
+B2-dex,619.0,12.25,13.37,87.34,21.81 M parâmetros

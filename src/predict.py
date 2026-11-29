@@ -17,7 +17,7 @@ from src.classical.train import score_of
 from src.common.config import load_config
 from src.common.face_align import FaceAligner
 from src.deep.dataset import make_transforms
-from src.deep.models import SimpleCNN, build_mobilenet, dex_predict
+from src.deep.models import build_model, dex_predict, input_size
 
 
 def run_model(name, face, cfg):
@@ -29,10 +29,10 @@ def run_model(name, face, cfg):
             return float(b["model"].predict(z)[0]), None
         return None, float(score_of(b["model"], "bin", z)[0])
     head = "dex" if name.endswith("dex") else "reg"
-    model = SimpleCNN() if name == "B1" else build_mobilenet(head, pretrained=False)
-    model.load_state_dict(torch.load(cfg["paths"]["models"] / f"{name}.pt"))
+    model = build_model(name, pretrained=False, cfg=cfg)
+    model.load_state_dict(torch.load(cfg["paths"]["models"] / f"{name}.pt", map_location="cpu"))
     model.eval()
-    _, eval_tf = make_transforms(cfg["deep"]["input"])
+    _, eval_tf = make_transforms(input_size(name, cfg))
     with torch.no_grad():
         out = model(eval_tf(cv2.cvtColor(face, cv2.COLOR_BGR2RGB))[None])
     if head == "dex":
@@ -46,6 +46,8 @@ def main():
     ap.add_argument("image")
     ap.add_argument("--model", nargs="+", default=None, help="padrão: melhor A e melhor B na validação")
     ap.add_argument("--seguro", action="store_true", help="usa τ_seg em vez de τ_bal")
+    ap.add_argument("--tres", action="store_true",
+                    help="decisão em três saídas: maior (≥ τ_seg), menor (< τ_inf) ou inconclusivo (pedir documento)")
     args = ap.parse_args()
     cfg = load_config()
 
@@ -66,12 +68,16 @@ def main():
         tau = r.tau_seg if args.seguro else r.tau_bal
         score = p if r.score == "p_adult" else age
         decision = "MAIOR de idade" if score >= tau else "MENOR de idade"
+        if args.tres:
+            decision = ("MAIOR de idade" if score >= r.tau_seg else "MENOR de idade" if score < r.tau_inf
+                        else "INCONCLUSIVO: verificar documento")
+            tau = f"{r.tau_inf:.3g}–{r.tau_seg:.3g}"
         desc = []
         if age is not None:
             desc.append(f"idade estimada {age:.1f} anos")
         if p is not None:
             desc.append(f"P(≥18) = {p:.2f}")
-        print(f"{name}: {', '.join(desc)} -> {decision} (limiar {tau:.3g} sobre {r.score})")
+        print(f"{name}: {', '.join(desc)} -> {decision} (limiar {tau if isinstance(tau, str) else f'{tau:.3g}'} sobre {r.score})")
 
 
 if __name__ == "__main__":

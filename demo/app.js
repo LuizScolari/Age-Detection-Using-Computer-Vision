@@ -1,0 +1,342 @@
+// Demo local: foto -> YuNet -> alinhamento por 5 pontos -> Solução B (rede, no navegador) e/ou Solução A
+// (clássica, no servidor Python em 127.0.0.1) -> decisão em três saídas.
+// A rede roda neste navegador (WebGPU, ou WASM sem GPU). A política de segurança da página (index.html) só
+// permite falar com esta mesma origem, então nada sai do computador; o contador de requisições mostra isso.
+import * as ort from "./vendor/ort.webgpu.bundle.min.mjs";
+
+ort.env.wasm.wasmPaths = new URL("./vendor/", location.href).href;   // relativo à página, não ao módulo
+ort.env.wasm.numThreads = 1;                    // sem cross-origin isolation, threads não estão disponíveis
+
+const $ = (id) => document.getElementById(id);
+const ARCFACE = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
+let cfg, yunet, ageModel, backend, template, classical = null, requestsAtReady = 0;
+let mode = "B", lastFace = null;
+const fmt1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmt2 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// ------------------------------------------------------------------ carregamento
+async function session(url) {
+  for (const ep of ["webgpu", "wasm"]) {
+    try {
+      const s = await ort.InferenceSession.create(url, { executionProviders: [ep] });
+      return [s, ep];
+    } catch (e) { console.warn(`${url}: ${ep} indisponível`, e); }
+  }
+  throw new Error(`não consegui carregar ${url}`);
+}
+
+function makeTemplate(size, scale, shiftY) {
+  return ARCFACE.map(([x, y]) => [((x - 56) / 112 * scale + 0.5) * size, ((y - 56) / 112 * scale + 0.5 + shiftY) * size]);
+}
+
+async function init() {
+  try {
+    cfg = await (await fetch("./models/config.json")).json();
+    template = makeTemplate(cfg.face.size, cfg.face.template_scale, cfg.face.template_shift_y);
+    $("status").textContent = "Carregando o detector…";
+    [yunet] = await session("./models/yunet.onnx");
+    $("status").textContent = `Carregando a rede (${cfg.model_mb.toFixed(0)} MB)…`;
+    [ageModel, backend] = await session("./models/age.onnx");
+    const be = backend === "webgpu" ? "WebGPU" : "CPU (WASM)";
+    $("backend").textContent = `Rede neural em ${be}`;
+    $("where-b").textContent = be;
+    try {
+      const r = await fetch("./api/classical");
+      if (r.ok) classical = await r.json();
+    } catch { classical = null; }
+    if (!classical) {
+      $("where-a").textContent = "só com o servidor Python local (make serve-demo), que não está rodando";
+      for (const b of document.querySelectorAll('.seg[data-mode="A"], .seg[data-mode="AB"]')) b.disabled = true;
+    }
+    requestsAtReady = performance.getEntriesByType("resource").length;
+    $("status").textContent = "Pronto.";
+    $("status").classList.remove("loading");
+    for (const b of document.querySelectorAll("#file, #camera")) b.disabled = false;
+    setMode("B");
+  } catch (e) {
+    $("status").classList.remove("loading");
+    $("status").textContent = `Erro ao carregar: ${e.message}. Rode "make web" e "make serve-demo" (README §13.7).`;
+  }
+}
+
+// ------------------------------------------------------------------ YuNet (igual ao cv2.FaceDetectorYN)
+function nms(dets, thr = 0.3) {
+  dets.sort((a, b) => b.score - a.score);
+  const keep = [];
+  for (const d of dets) {
+    if (keep.every((k) => iou(k, d) <= thr)) keep.push(d);
+  }
+  return keep;
+}
+
+function iou(a, b) {
+  const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y);
+  const x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+  const inter = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+  return inter / (a.w * a.h + b.w * b.h - inter + 1e-9);
+}
+
+async function detect(source, w, h) {
+  const s = Math.min(1, 320 / Math.max(w, h));                         // mesma redução do FaceAligner
+  const sw = Math.round(w * s), sh = Math.round(h * s);
+  const pw = Math.floor((sw - 1) / 32) * 32 + 32, ph = Math.floor((sh - 1) / 32) * 32 + 32;
+  const small = await createImageBitmap(source, { resizeWidth: sw, resizeHeight: sh, resizeQuality: "high" });
+  const cv = new OffscreenCanvas(pw, ph), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, pw, ph);
+  ctx.drawImage(small, 0, 0);
+  const px = ctx.getImageData(0, 0, pw, ph).data, n = pw * ph, x = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {                                          // BGR, 0–255, NCHW
+    x[i] = px[4 * i + 2]; x[n + i] = px[4 * i + 1]; x[2 * n + i] = px[4 * i];
+  }
+  const out = await yunet.run({ input: new ort.Tensor("float32", x, [1, 3, ph, pw]) });
+  const dets = [];
+  for (const st of [8, 16, 32]) {
+    const cls = out[`cls_${st}`].data, obj = out[`obj_${st}`].data;
+    const bb = out[`bbox_${st}`].data, kp = out[`kps_${st}`].data, cols = pw / st;
+    for (let i = 0; i < cls.length; i++) {
+      const score = Math.sqrt(Math.min(Math.max(cls[i], 0), 1) * Math.min(Math.max(obj[i], 0), 1));
+      if (score < 0.7) continue;
+      const r = Math.floor(i / cols), c = i % cols;
+      const cx = (c + bb[4 * i]) * st, cy = (r + bb[4 * i + 1]) * st;
+      const bw = Math.exp(bb[4 * i + 2]) * st, bh = Math.exp(bb[4 * i + 3]) * st;
+      const lm = [];
+      for (let k = 0; k < 5; k++) lm.push([(kp[10 * i + 2 * k] + c) * st / s, (kp[10 * i + 2 * k + 1] + r) * st / s]);
+      dets.push({ x: (cx - bw / 2) / s, y: (cy - bh / 2) / s, w: bw / s, h: bh / s, lm, score });
+    }
+  }
+  const faces = nms(dets);
+  return faces.length ? faces.reduce((a, b) => (a.w * a.h >= b.w * b.h ? a : b)) : null;   // maior rosto
+}
+
+// ------------------------------------------------------------------ alinhamento (similaridade, mínimos quadrados)
+function similarity(src, dst) {
+  const mean = (p) => [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length];
+  const [msx, msy] = mean(src), [mdx, mdy] = mean(dst);
+  let num1 = 0, num2 = 0, den = 0;
+  for (let i = 0; i < src.length; i++) {
+    const sx = src[i][0] - msx, sy = src[i][1] - msy, dx = dst[i][0] - mdx, dy = dst[i][1] - mdy;
+    num1 += sx * dx + sy * dy; num2 += sx * dy - sy * dx; den += sx * sx + sy * sy;
+  }
+  const a = num1 / den, b = num2 / den;
+  return { a, b, tx: mdx - (a * msx - b * msy), ty: mdy - (b * msx + a * msy) };
+}
+
+async function align(source, w, h, lm) {
+  const size = cfg.face.size;
+  const iod = Math.hypot(lm[0][0] - lm[1][0], lm[0][1] - lm[1][1]);
+  const iodT = Math.hypot(template[0][0] - template[1][0], template[0][1] - template[1][1]);
+  let img = source;
+  if (iod > 2 * iodT) {                                                  // reduz antes (anti-serrilhado), como no treino
+    const f = 2 * iodT / iod;
+    img = await createImageBitmap(source, { resizeWidth: Math.round(w * f), resizeHeight: Math.round(h * f), resizeQuality: "high" });
+    lm = lm.map(([x, y]) => [x * f, y * f]);
+  }
+  const M = similarity(lm, template);
+  const cv = new OffscreenCanvas(size, size), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#808080"; ctx.fillRect(0, 0, size, size);
+  ctx.imageSmoothingQuality = "high";
+  ctx.setTransform(M.a, M.b, -M.b, M.a, M.tx, M.ty);
+  ctx.drawImage(img, 0, 0);
+  return ctx.getImageData(0, 0, size, size);
+}
+
+// ------------------------------------------------------------------ modelos + decisão
+function rgbPlanes(face) {
+  const n = face.width * face.height, x = new Float32Array(3 * n), px = face.data;
+  for (let i = 0; i < n; i++) { x[i] = px[4 * i]; x[n + i] = px[4 * i + 1]; x[2 * n + i] = px[4 * i + 2]; }
+  return x;
+}
+
+async function runNeural(face) {                                         // RGB, 0–255, NCHW (o resto está no grafo)
+  const t = performance.now();
+  const out = await ageModel.run({ face: new ort.Tensor("float32", rgbPlanes(face), [1, 3, face.height, face.width]) });
+  return { age: out.age.data[0], p: out.p_adult.data[0], ms: performance.now() - t,
+           name: `Rede neural · ${cfg.model}`, detail: cfg.description, score: cfg.score, tau_inf: cfg.tau_inf, tau_seg: cfg.tau_seg };
+}
+
+async function runClassical(face) {                                      // recorte RGB 128x128 -> servidor local
+  const n = face.width * face.height, rgb = new Uint8Array(3 * n);
+  for (let i = 0; i < n; i++) { rgb[3 * i] = face.data[4 * i]; rgb[3 * i + 1] = face.data[4 * i + 1]; rgb[3 * i + 2] = face.data[4 * i + 2]; }
+  const t = performance.now();
+  const r = await fetch("./api/classical", { method: "POST", body: rgb, headers: { "Content-Type": "application/octet-stream" } });
+  if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+  const o = await r.json();
+  return { age: o.age, p: o.p_adult, ms: performance.now() - t,
+           name: `Clássica · ${classical.model}`, detail: classical.description, score: classical.score,
+           tau_inf: classical.tau_inf, tau_seg: classical.tau_seg };
+}
+
+function decide(r) {
+  const s = r.score === "p_adult" ? r.p : r.age;
+  if (s >= r.tau_seg) return ["maior", "Maior de idade"];
+  if (s < r.tau_inf) return ["menor", "Menor de idade"];
+  return ["inconclusivo", "Inconclusivo"];
+}
+
+const motion = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function countUp(el, to, fmt, suffix, live) {                           // número sobe até o valor final
+  if (live || !motion()) { el.textContent = fmt.format(to) + suffix; return; }
+  const t0 = performance.now(), dur = 700;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt.format(to * e) + suffix;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function card(r, i = 0, live = false) {
+  const el = $("result-tpl").content.firstElementChild.cloneNode(true);
+  el.style.setProperty("--i", i);
+  if (!r) {
+    el.classList.add("none");
+    el.querySelector(".result-model").textContent = "Sem resultado";
+    el.querySelector(".result-label").textContent = "Nenhum rosto encontrado";
+    return el;
+  }
+  if (r.error) {
+    el.classList.add("none");
+    el.querySelector(".result-model").textContent = r.name;
+    el.querySelector(".result-label").textContent = `Erro: ${r.error}`;
+    return el;
+  }
+  const [cls, label] = decide(r);
+  el.classList.add(cls);
+  el.querySelector(".result-model").textContent = cls === "inconclusivo" ? `${r.name} · pedir documento` : r.name;
+  el.querySelector(".result-model").title = r.detail;
+  el.querySelector(".result-label").textContent = label;
+  if (r.age == null) el.querySelector(".r-age").textContent = "—"; else countUp(el.querySelector(".r-age"), r.age, fmt1, " anos", live);
+  if (r.p == null || !Number.isFinite(r.p)) el.querySelector(".r-p").textContent = "—"; else countUp(el.querySelector(".r-p"), r.p, fmt2, "", live);
+  el.querySelector(".r-ms").textContent = `${Math.round(r.ms)} ms`;
+  const [lo, hi] = r.score === "p_adult" ? [0, 1] : [0, 60];
+  const pos = (v) => `${(100 * Math.min(Math.max((v - lo) / (hi - lo), 0), 1)).toFixed(2)}%`;
+  const z = el.querySelectorAll(".z");
+  z[0].style.width = pos(r.tau_inf);
+  z[1].style.width = `calc(${pos(r.tau_seg)} - ${pos(r.tau_inf)})`;
+  z[2].style.flex = "1";
+  const s = r.score === "p_adult" ? r.p : r.age;
+  const marker = el.querySelector(".marker");
+  if (live || !motion()) marker.style.left = pos(s);
+  else setTimeout(() => { marker.style.left = pos(s); }, 200 + i * 110);   // desliza do 0 até o escore
+  const f = r.score === "p_adult" ? fmt2 : fmt1;
+  el.querySelector(".t-inf").textContent = f.format(r.tau_inf);
+  el.querySelector(".t-inf").style.left = pos(r.tau_inf);
+  el.querySelector(".t-seg").textContent = f.format(r.tau_seg);
+  el.querySelector(".t-seg").style.left = pos(r.tau_seg);
+  if (r.score !== "p_adult") { el.querySelector(".gauge-scale span:first-child").textContent = "0 anos"; el.querySelector(".gauge-scale span:last-child").textContent = "60"; }
+  return el;
+}
+
+async function evaluate(face, live = false) {
+  const jobs = [];
+  if (mode.includes("B")) jobs.push(runNeural(face));
+  if (mode.includes("A")) jobs.push(runClassical(face).catch((e) => ({ name: "Clássica", error: e.message })));
+  const rs = await Promise.all(jobs);
+  $("results").classList.toggle("live", live);
+  $("results").replaceChildren(...rs.map((r, i) => card(r, i, live)));
+  const first = rs.find((r) => r && !r.error);
+  if (first) document.body.dataset.mood = decide(first)[0]; else delete document.body.dataset.mood;
+  window.dispatchEvent(new CustomEvent("age:result", { detail: { cls: first ? decide(first)[0] : null, live } }));
+  $("requests").textContent = `${performance.getEntriesByType("resource").length - requestsAtReady}`;
+}
+
+function drawOverlay(ctx, det, k, w, t) {                                 // t: 0 -> 1 (animação de entrada)
+  const lw = Math.max(1.5, w / 480), e = 1 - Math.pow(1 - t, 3);
+  const x0 = det.x * k, y0 = det.y * k, bw = det.w * k, bh = det.h * k;
+  const cx = x0 + bw / 2, cy = y0 + bh / 2, s = 1.25 - 0.25 * e;          // a caixa "fecha" sobre o rosto
+  const X0 = cx - (bw / 2) * s, Y0 = cy - (bh / 2) * s, BW = bw * s, BH = bh * s, c = Math.min(BW, BH) * 0.18;
+  ctx.globalAlpha = e;
+  ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = lw; ctx.lineCap = "round";
+  ctx.beginPath();                                                       // só os cantos da caixa
+  for (const [px, py, dx, dy] of [[X0, Y0, 1, 1], [X0 + BW, Y0, -1, 1], [X0, Y0 + BH, 1, -1], [X0 + BW, Y0 + BH, -1, -1]]) {
+    ctx.moveTo(px + dx * c, py); ctx.lineTo(px, py); ctx.lineTo(px, py + dy * c);
+  }
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  det.lm.forEach(([x, y], j) => {
+    const pj = Math.min(1, Math.max(0, (t - 0.35 - j * 0.1) / 0.3));     // os 5 pontos aparecem em sequência
+    if (pj <= 0) return;
+    ctx.beginPath(); ctx.arc(x * k, y * k, 1.2 * lw * (pj < 1 ? 1 + Math.sin(pj * Math.PI) * 1.2 : 1), 0, 7); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+
+async function analyze(source, w, h, live = false) {
+  const view = $("view"), ctx = view.getContext("2d"), drop = $("drop");
+  const k = Math.min(4, 960 / Math.max(w, h));                         // amplia fotos pequenas para caber no quadro
+  view.width = Math.round(w * k); view.height = Math.round(h * k);
+  view.classList.remove("empty"); $("placeholder").hidden = true; drop.classList.add("has-image");
+  ctx.drawImage(source, 0, 0, view.width, view.height);
+  if (!live) {
+    drop.classList.remove("scanning"); void drop.offsetWidth; drop.classList.add("scanning");
+    window.dispatchEvent(new CustomEvent("age:scan"));
+  }
+  const det = await detect(source, w, h);
+  if (!det) { lastFace = null; $("results").replaceChildren(card(null)); window.dispatchEvent(new CustomEvent("age:result", { detail: { cls: null, live } })); return; }
+  if (live || !motion()) drawOverlay(ctx, det, k, view.width, 1);
+  else {
+    const t0 = performance.now();
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / 650);
+      ctx.drawImage(source, 0, 0, view.width, view.height);
+      drawOverlay(ctx, det, k, view.width, p);
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  const face = await align(source, w, h, det.lm);
+  $("face").getContext("2d").putImageData(face, 0, 0);
+  $("face-fig").hidden = false;
+  lastFace = face;
+  await evaluate(face, live);
+}
+
+// ------------------------------------------------------------------ entradas
+const HELP = {
+  B: () => `${cfg.description}, rodando neste navegador.`,
+  A: () => `${classical.description}, no servidor Python deste computador.`,
+  AB: () => "As duas soluções sobre o mesmo rosto.",
+};
+function setMode(m) {
+  mode = m;
+  const segs = [...document.querySelectorAll(".seg")];
+  segs.forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === m)));
+  const ind = document.querySelector(".seg-indicator");
+  if (ind) ind.style.transform = `translateX(${segs.findIndex((b) => b.dataset.mode === m) * 100}%)`;
+  $("mode-help").textContent = HELP[m]();
+  if (lastFace) evaluate(lastFace);
+}
+for (const b of document.querySelectorAll(".seg")) b.addEventListener("click", () => setMode(b.dataset.mode));
+
+async function openFile(f) {
+  if (!f || !f.type.startsWith("image/") || $("file").disabled) return;
+  const bmp = await createImageBitmap(f);
+  await analyze(bmp, bmp.width, bmp.height);
+}
+$("file").addEventListener("change", (e) => openFile(e.target.files[0]));
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); openFile(e.dataTransfer.files[0]); });
+
+let stream = null, timer = null;
+$("camera").addEventListener("click", async () => {
+  const video = $("video");
+  if (stream) {
+    stream.getTracks().forEach((t) => t.stop()); stream = null; clearInterval(timer);
+    $("camera").textContent = "Usar câmera"; return;
+  }
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+  video.srcObject = stream; await video.play();
+  $("camera").textContent = "Parar câmera";
+  let busy = false;
+  timer = setInterval(async () => {
+    if (busy || !video.videoWidth) return;
+    busy = true;
+    try { const bmp = await createImageBitmap(video); await analyze(bmp, bmp.width, bmp.height, true); } finally { busy = false; }
+  }, 300);
+});
+
+$("view").classList.add("empty");
+init();

@@ -25,6 +25,9 @@ downloads:
   imdb_meta_tar: https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_meta.tar
   imdb_crop_tar: https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/imdb_crop.tar
   imdb_crop_index: configs/imdb_crop_index.csv.gz   # offsets dos rostos amostrados dentro do .tar
+  # espelho do imdb_crop no Hugging Face (mesmos arquivos, byte a byte), para quando a ETH estiver fora:
+  # python -m src.data.download images --imdb-mirror
+  imdb_mirror: {repo: systemk-ai/imdb-wiki, config: face, full_config: imdb, revision: e100892ed20a2198d8efaeeceb373bb8de3ae6c4}
   lagenda_annotation: {repo: uaebn/lagenda, file: lagenda_annotation.csv, md5: 695f270693927c4161c1d474e24c3ef5}
 
 lagenda_mirrors:
@@ -53,8 +56,9 @@ deep:
   input: 112
   batch: 64
   lr_head: 1.0e-3
-  lr_backbone: 1.0e-4
   patience: 5
   num_workers: 4
+  # B2: DINOv2 ViT-S/14. Entrada múltipla de 14 (patch); ViT com taxa menor no backbone e metade dos blocos liberada
+  dinov2: {input: 126, unfreeze_blocks: 6, lr_backbone: 3.0e-5}
 
-decision: {adult_age: 18, max_minors_accepted: 0.05}
+decision: {adult_age: 18, max_minors_accepted: 0.05, max_adults_blocked: 0.05}   # o 2º só na decisão em três saídas

@@ -13,8 +13,12 @@ import argparse
 import hashlib
 import io
 import json
+import pathlib
 import shutil
+import http.client
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -24,10 +28,18 @@ from tqdm import tqdm
 from src.common.config import ROOT, load_config
 
 
-def http_get(url, headers=None, timeout=60):
+def http_get(url, headers=None, timeout=60, retries=8):
+    """GET com novas tentativas (espera crescente): os servidores da ETH e do Hugging Face às vezes
+    derrubam conexões ou demoram a responder quando há muitos downloads em paralelo."""
     req = urllib.request.Request(url, headers=headers or {})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
+            if attempt == retries - 1:
+                raise
+            time.sleep(min(2 ** attempt, 60))
 
 
 def save_url(url, out):
@@ -110,6 +122,80 @@ def run_jobs(fn, jobs, workers, desc):
         list(tqdm(ex.map(fn, jobs), total=len(jobs), desc=desc))
 
 
+def imdb_from_hf_mirror(cfg, need, offsets):
+    """Plano C: o servidor da ETH às vezes bloqueia por excesso de requisições. O espelho do Hugging Face
+    (config "face", revisão fixada) guarda os mesmos arquivos do imdb_crop, byte a byte, em parquet: baixa um
+    shard por vez (~0,3 GB), extrai só os rostos amostrados que faltam e apaga o shard.
+    Cada arquivo é conferido pelo tamanho registrado no índice de offsets do imdb_crop.tar."""
+    import pyarrow.parquet as pq
+    from huggingface_hub import HfApi, hf_hub_download
+    m = cfg["downloads"]["imdb_mirror"]
+    out_dir = cfg["paths"]["imdb_crop"]
+    todo = {n for n in need if not ((out_dir / n).exists() and (out_dir / n).stat().st_size == int(offsets["size"][n]))}
+    print(f"IMDB (espelho {m['repo']}): faltam {len(todo)} rostos")
+    shards = sorted(f.path for f in HfApi().list_repo_tree(m["repo"], path_in_repo=m["config"], repo_type="dataset",
+                                                             revision=m["revision"]) if f.path.endswith(".parquet"))
+    tmp = cfg["paths"]["imdb_crop"].parent / "_hf_mirror"
+    for sh in tqdm(shards, desc="shards"):
+        if not todo:
+            break
+        f = hf_hub_download(m["repo"], sh, repo_type="dataset", revision=m["revision"], local_dir=tmp)
+        pf = pq.ParquetFile(f)
+        for batch in pf.iter_batches(columns=["full_path", "face_image"], batch_size=2000):
+            for path, img in zip(batch.column("full_path").to_pylist(), batch.column("face_image").to_pylist()):
+                if path in todo:
+                    data = img["bytes"]
+                    assert len(data) == int(offsets["size"][path]), f"{path}: tamanho diferente do imdb_crop.tar"
+                    (out_dir / path).parent.mkdir(parents=True, exist_ok=True)
+                    (out_dir / path).write_bytes(data)
+                    todo.discard(path)
+        pathlib.Path(f).unlink()
+    shutil.rmtree(tmp, ignore_errors=True)
+    if todo:
+        _imdb_from_full_mirror(m, todo, offsets, out_dir)
+    if todo:
+        raise SystemExit(f"{len(todo)} rostos não estão no espelho; tente o servidor da ETH mais tarde.")
+    print("  ok: todos os rostos do IMDB, conferidos pelo tamanho")
+
+
+def _imdb_from_full_mirror(m, todo, offsets, out_dir, workers=16):
+    """O config "face" do espelho é filtrado; o config completo ("imdb", 1.410 parquets, ~290 GB) tem todos.
+    Lê por requisições parciais só a coluna de nomes de cada parquet e, nos que têm rostos que faltam,
+    só a coluna face_image dos row groups necessários (alguns MB, nunca as fotos inteiras)."""
+    import pyarrow.parquet as pq
+    from huggingface_hub import HfApi, HfFileSystem
+    fs = HfFileSystem()
+    files = sorted(f.path for f in HfApi().list_repo_tree(m["repo"], path_in_repo=m["full_config"], repo_type="dataset",
+                                                            revision=m["revision"]) if f.path.endswith(".parquet"))
+    print(f"IMDB (espelho completo): procurando {len(todo)} rostos em {len(files)} parquets")
+    need = set(todo)
+
+    def scan(path):
+        for attempt in range(5):
+            try:
+                pf = pq.ParquetFile(fs.open(f"datasets/{m['repo']}@{m['revision']}/{path}", block_size=1 << 20))
+                found = []
+                for rg in range(pf.num_row_groups):
+                    names = pf.read_row_group(rg, columns=["full_path"]).column(0).to_pylist()
+                    if need.intersection(names):
+                        tb = pf.read_row_group(rg, columns=["full_path", "face_image"])
+                        found += [(p, im["bytes"]) for p, im in zip(tb.column(0).to_pylist(), tb.column(1).to_pylist())
+                                  if p in need]
+                return found
+            except Exception:
+                if attempt == 4:
+                    raise
+                time.sleep(2 ** attempt)
+
+    with ThreadPoolExecutor(workers) as ex:
+        for found in tqdm(ex.map(scan, files), total=len(files), desc="parquets"):
+            for path, data in found:
+                assert len(data) == int(offsets["size"][path]), f"{path}: tamanho diferente do imdb_crop.tar"
+                (out_dir / path).parent.mkdir(parents=True, exist_ok=True)
+                (out_dir / path).write_bytes(data)
+                todo.discard(path)
+
+
 def full_imdb(cfg):
     """Plano B: baixa o imdb_crop.tar inteiro (7 GB; o servidor da ETH às vezes entrega só ~0,3 MB/s) e extrai."""
     tar = cfg["paths"]["imdb_crop"].parent / "imdb_crop.tar"
@@ -118,7 +204,7 @@ def full_imdb(cfg):
         tf.extractall(cfg["paths"]["imdb_crop"].parent, filter="data")
 
 
-def images(cfg, full, limit):
+def images(cfg, full, limit, mirror=False):
     p = cfg["paths"]
     sampled = pd.read_csv(p["interim"] / "sampled.csv")
 
@@ -134,6 +220,9 @@ def images(cfg, full, limit):
         return
     offsets = pd.read_csv(ROOT / cfg["downloads"]["imdb_crop_index"]).set_index("path")
     need = sampled[sampled.source == "imdb"].src_path.unique()[:limit]
+    if mirror:
+        imdb_from_hf_mirror(cfg, need, offsets)
+        return
     missing = set(need) - set(offsets.index)
     if missing:
         raise SystemExit(f"{len(missing)} rostos do IMDB fora do índice de offsets (cotas alteradas?). "
@@ -141,17 +230,19 @@ def images(cfg, full, limit):
     url = cfg["downloads"]["imdb_crop_tar"]
     jobs = [(url, int(offsets.offset[n]), int(offsets["size"][n]), p["imdb_crop"] / n) for n in need]
     print(f"IMDB: {len(jobs)} imagens, {sum(j[2] for j in jobs) / 1e6:.0f} MB por faixas de bytes do .tar")
-    run_jobs(_fetch_imdb, jobs, 32, "IMDB")
+    run_jobs(_fetch_imdb, jobs, 8, "IMDB")         # poucas conexões: o servidor da ETH limita muitas em paralelo
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("what", choices=["meta", "images"])
     ap.add_argument("--full-imdb", action="store_true", help="baixa o imdb_crop.tar inteiro em vez das faixas")
+    ap.add_argument("--imdb-mirror", action="store_true",
+                    help="rostos do IMDB pelo espelho do Hugging Face (se o servidor da ETH estiver fora/bloqueando)")
     ap.add_argument("--limit", type=int, default=None, help="só as N primeiras imagens de cada fonte (teste)")
     args = ap.parse_args()
     cfg = load_config()
-    meta(cfg) if args.what == "meta" else images(cfg, args.full_imdb, args.limit)
+    meta(cfg) if args.what == "meta" else images(cfg, args.full_imdb, args.limit, args.imdb_mirror)
 
 
 if __name__ == "__main__":

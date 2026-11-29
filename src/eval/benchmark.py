@@ -13,7 +13,7 @@ from src.classical.features import gabor_bank, vectorize
 from src.common.face_align import FaceAligner
 from src.data.preprocess_faces import crop_region
 from src.deep.dataset import make_transforms
-from src.deep.models import SimpleCNN, build_mobilenet
+from src.deep.models import build_model, input_size
 
 
 def median_ms(fn, items, warmup=10):
@@ -40,10 +40,10 @@ def classical_predictor(path, cfg, bank):
 
 
 def deep_predictor(name, cfg):
-    model = SimpleCNN() if name == "B1" else build_mobilenet(name.split("-")[1], pretrained=False)
-    model.load_state_dict(torch.load(cfg["paths"]["models"] / f"{name}.pt"))
+    model = build_model(name, pretrained=False, cfg=cfg)
+    model.load_state_dict(torch.load(cfg["paths"]["models"] / f"{name}.pt", map_location="cpu"))
     model.eval()
-    _, eval_tf = make_transforms(cfg["deep"]["input"])
+    _, eval_tf = make_transforms(input_size(name, cfg))
 
     @torch.no_grad()
     def run(face):
@@ -55,7 +55,8 @@ def main():
     cfg = load_config()
     torch.set_num_threads(8)
     meta = pd.read_csv(cfg["paths"]["metadata"])
-    te = meta[(meta.split == "test") & (meta.status == "ok")].sample(210, random_state=0)
+    te = meta[(meta.split == "test") & (meta.status == "ok")]
+    te = te.sample(min(210, len(te)), random_state=0)
     faces = [cv2.imread(str(ROOT / p)) for p in te.face_path]
 
     f = cfg["face"]

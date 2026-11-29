@@ -1,0 +1,13 @@
+model,features,classifier,n_comp,params,val_score,fit_full_s,n_support
+A1-reg,lbp,svm,256,"{'C': 100, 'epsilon': 3, 'gamma_x': 0.3333333333333333}",11.431714419845262,40.6,14321.0
+A1-bin,lbp,svm,256,"{'C': 1, 'gamma_x': 1}",0.7304425179042593,31.5,12348.0
+A2-reg,hog,svm,256,"{'C': 100, 'epsilon': 1, 'gamma_x': 1}",11.58663269746036,46.6,16580.0
+A2-bin,hog,svm,256,"{'C': 1, 'gamma_x': 0.3333333333333333}",0.7221952506596306,32.3,12129.0
+A3-reg,lbp+hog,svm,256,"{'C': 100, 'epsilon': 3, 'gamma_x': 0.3333333333333333}",10.701151155891084,41.3,14121.0
+A3-bin,lbp+hog,svm,256,"{'C': 1, 'gamma_x': 1}",0.7386128910667169,35.5,12080.0
+A4-reg,lbp+hog,rf,128,"{'max_depth': None, 'min_samples_leaf': 5}",15.099148071770735,16.4,
+A4-bin,lbp+hog,rf,128,"{'max_depth': None, 'min_samples_leaf': 5}",0.5373554466641538,6.1,
+A5-reg,lbp+hog,knn,128,"{'k': 15, 'weights': 'distance'}",14.967260245734542,0.0,
+A5-bin,lbp+hog,knn,256,"{'k': 5, 'weights': 'distance'}",0.5673109687146627,0.0,
+A6-reg,lbp+hog+gabor,svm,256,"{'C': 100, 'epsilon': 3, 'gamma_x': 0.3333333333333333}",10.539680979268484,41.2,13999.0
+A6-bin,lbp+hog+gabor,svm,256,"{'C': 1, 'gamma_x': 1}",0.7511782887297399,30.6,11957.0

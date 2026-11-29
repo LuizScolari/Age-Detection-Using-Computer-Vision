@@ -5,12 +5,15 @@
 Trabalho de graduação em Visão Computacional. Dada uma foto de rosto próxima (por exemplo, uma foto 3x4), o sistema decide se a pessoa tem **18 anos ou mais** ou **menos de 18 anos**. Vamos construir e comparar duas soluções, avaliadas com os mesmos dados e a mesma divisão treino/validação/teste:
 
 - **Solução A, visão computacional clássica:** características extraídas manualmente (LBP, HOG) seguidas de um classificador/regressor tradicional (SVM, Random Forest, k-NN).
-- **Solução B, redes neurais:** uma CNN treinada do zero e transfer learning com MobileNetV3, comparando regressão direta e DEX.
+- **Solução B, redes neurais:** uma CNN treinada do zero e transfer learning (fine-tuning) de um backbone genérico, o DINOv2 ViT-S/14, comparando regressão direta e DEX.
 
-> **Status: implementado; treinos completos pendentes.** Todo o pipeline está em `src/` e foi testado de ponta a ponta no modo rápido (`QUICK=1`, §13.5). Dados, amostragem, divisão, pré-processamento e características já foram gerados com os dados reais (etapas 0–4). Falta rodar os treinos completos da Solução A e da Solução B (§13.3) e copiar as tabelas finais para §8.3 e §16. Os desvios em relação ao plano original estão em §4.7. Versões usadas: Python 3.14, OpenCV 5.0, scikit-image 0.26, scikit-learn 1.9, PyTorch 2.15 (CPU). Tempos medidos em CPU (Ryzen 7 7735HS, sem GPU).
+> **Para só usar os modelos (sem treinar nem baixar dados), vá direto ao §0:** `make setup && make serve-demo` e abra <http://localhost:8000>.
+
+> **Status: implementado e executado com os dados completos.** Todo o pipeline está em `src/` e rodou de ponta a ponta com os 24.751 rostos (etapas 0–7): Solução A (A1–A6), Solução B (B1, B2-reg, B2-dex, com 3 sementes cada), avaliação, benchmark, mapas de oclusão e exportação para a demo no navegador. Resultados em §8.3 e §16; desvios em relação ao plano original em §4.7. Versões: Python 3.14, OpenCV 5.1, scikit-image 0.26, scikit-learn 1.9, PyTorch 2.15 (CUDA 13.2), timm 1.0. Máquina da execução: Ryzen 7 6800H (8 núcleos), 14 GB de RAM, RTX 3060 Laptop (6 GB). A Solução A roda só em CPU; a B treinou na GPU. O pipeline completo (A em paralelo com as 9 redes, mais avaliação e exportação) levou **1h36**.
 
 ## Sumário
 
+0. [Como rodar (sem treinar e sem baixar dados)](#0-como-rodar-sem-treinar-e-sem-baixar-dados)
 1. [Resumo do projeto](#1-resumo-do-projeto)
 2. [Plano de trabalho](#2-plano-de-trabalho)
 3. [Definição do problema](#3-definição-do-problema)
@@ -30,6 +33,94 @@ Trabalho de graduação em Visão Computacional. Dada uma foto de rosto próxima
 
 ---
 
+## 0. Como rodar (sem treinar e sem baixar dados)
+
+O repositório já traz **todos os modelos treinados**, o **modelo exportado para o navegador** e as **bibliotecas da demo**. Quem clona não precisa baixar o dataset, treinar nem rodar `npm`: basta instalar os pacotes Python (uma vez) e usar.
+
+### 0.1 O que vem no clone
+
+| Pasta | Conteúdo | Tamanho |
+|---|---|---|
+| `models/` | Solução A: `A1`–`A6`, `-bin` (classificador) e `-reg` (idade), cada um com scaler + PCA + modelo em `.joblib`. Solução B: `B1.pt`, `B2-reg.pt` e `B2-dex.pt` (semente 42). Detector `face_detection_yunet_2026may.onnx` | ~470 MB |
+| `demo/models/` | `age.onnx` (B2-dex com pré-processamento e softmax dentro do grafo), `yunet.onnx` e `config.json` (limiares τ) | 85 MB |
+| `demo/vendor/` | `onnxruntime-web` 1.31.1 (bundle WebGPU + WASM), `three.js` 0.187.0 e a fonte Roboto, copiados do `npm` pelo `make web` | 30 MB |
+| `reports/` | predições de todos os modelos, métricas, limiares (`results/test_metrics.csv`), logs de treino e figuras | 12 MB |
+
+O clone tem ~620 MB. Nenhum arquivo passa de 100 MB, então é git comum, **sem Git LFS**. Os `.pt` de 84 MB geram um aviso do GitHub ("larger than 50 MB") no push, que pode ser ignorado.
+
+Ficam **fora** do repositório: as imagens (`data/`, licença e LGPD, §11), as sementes extras da Solução B (`models/seeds/`, 342 MB, que só servem para refazer a tabela de média ± desvio) e o `demo/node_modules/`.
+
+### 0.2 Requisitos
+
+- **Python 3.14** (as versões do `requirements.txt` foram testadas nele). Os `.joblib` exigem o **mesmo scikit-learn (1.9.1)**: com outra versão, o carregamento pode falhar ou mudar o resultado.
+- ~1,5 GB livres para o ambiente virtual com PyTorch de CPU (ou vários GB com CUDA).
+- Para a demo: Chrome, Edge ou Firefox recentes. Com WebGPU, a rede usa a GPU; sem ela, usa WASM na CPU (~150–200 ms por foto).
+- GPU **não** é necessária para usar os modelos; só ajuda a retreinar a Solução B.
+
+### 0.3 Passo a passo (Linux, macOS ou WSL)
+
+```bash
+git clone git@github.com:LuizScolari/Age-Detection-Using-Computer-Vision.git
+cd Age-Detection-Using-Computer-Vision
+make setup              # cria .venv e instala PyTorch (CPU) + requirements.txt; só pacotes Python
+make serve-demo         # sobe a demo em http://localhost:8000 (Ctrl+C para parar)
+```
+
+Abra **<http://localhost:8000>**, solte uma foto de rosto (ou clique em "Usar câmera") e escolha **Rede neural**, **Clássica** ou **Comparar**. Para usar a GPU NVIDIA no retreino, troque o primeiro passo por `make setup TORCH_INDEX=cu132` (o índice deve corresponder à versão de CUDA do driver).
+
+Pela linha de comando, sem navegador:
+
+```bash
+.venv/bin/python -m src.predict caminho/da/foto.jpg            # melhor A (A6-bin) e melhor B (B2-dex), limiar τ_bal
+.venv/bin/python -m src.predict foto.jpg --tres                # três saídas: maior / menor / inconclusivo
+.venv/bin/python -m src.predict foto.jpg --model B2-reg A6-reg # qualquer modelo de models/
+.venv/bin/python -m src.predict foto.jpg --seguro              # limiar τ_seg (≤ 5% de menores aceitos)
+```
+
+Exemplo de saída (foto de teste de uma pessoa de 30 anos; o aviso `[ WARN … setPreferableTarget ]` do OpenCV pode ser ignorado):
+
+```
+A6-bin: P(≥18) = 0.59 -> MAIOR de idade (limiar 0.572 sobre p_adult)
+B2-dex: idade estimada 32.3 anos, P(≥18) = 1.00 -> MAIOR de idade (limiar 0.742 sobre p_adult)
+```
+
+### 0.4 Sem `make` (por exemplo, Windows)
+
+```bash
+python -m venv .venv
+.venv/bin/pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m src.web.server --port 8000
+```
+
+No Windows (PowerShell), troque `.venv/bin/` por `.venv\Scripts\` (ex.: `.venv\Scripts\python -m src.web.server --port 8000`). Rode sempre **a partir da raiz do repositório**, porque os caminhos de `configs/default.yaml` são relativos a ela.
+
+### 0.5 Como a demo funciona
+
+- `src/web/server.py` serve a pasta `demo/` **só em 127.0.0.1** (não aceita conexões de outras máquinas) e expõe `POST /api/classical`.
+- No navegador, o YuNet detecta o rosto, a página alinha pelos 5 pontos e o `age.onnx` (B2-dex) roda com `onnxruntime-web`. A foto **não sai do navegador**.
+- No modo **Clássica** ou **Comparar**, o navegador envia ao servidor local apenas o rosto alinhado de 128×128. O servidor roda A6-bin (decisão) e A6-reg (idade) e não salva nada. O resultado é idêntico ao do `src.predict`.
+- O fundo animado é um shader de `three.js` (manchas que fluem e orbitam, na cor da última decisão) em resolução reduzida e a ~30 quadros/s. As caixas são de "vidro líquido" (`backdrop-filter` moderado, borda iluminada e luz fixa vinda do alto); com "reduzir transparência" no sistema, ficam opacas. Sem WebGL, fica um gradiente em CSS; com "reduzir movimento" no sistema, um quadro parado. O layout cabe numa tela sem rolagem.
+- Servir `demo/` com qualquer servidor estático (ex.: `python -m http.server -d demo`) também funciona, mas só no modo rede neural: os botões da abordagem clássica ficam desativados.
+
+### 0.6 Problemas comuns
+
+| Sintoma | Causa e solução |
+|---|---|
+| `Address already in use` | a porta 8000 está ocupada: `python -m src.web.server --port 8080` |
+| Botões "Clássica" e "Comparar" desativados | a página não foi servida pelo `src.web.server` (ou ele caiu); veja o terminal |
+| "nenhum rosto detectado" | rosto pequeno, de perfil ou escuro; use uma foto de frente e bem iluminada |
+| Página em branco ao abrir `demo/index.html` direto | `file://` não carrega módulos nem WASM; abra por `http://localhost:8000` |
+| Câmera não abre | o navegador só libera a câmera em `localhost` ou HTTPS e pede permissão na primeira vez |
+| `InconsistentVersionWarning` ou erro ao carregar `.joblib` | scikit-learn diferente de 1.9.1; reinstale com `pip install -r requirements.txt` |
+| `ModuleNotFoundError: src` | o comando foi rodado fora da raiz do repositório |
+
+### 0.7 Reproduzir tudo do zero (opcional)
+
+Só é necessário para refazer os experimentos: baixa ~7 GB das fontes originais e treina tudo de novo (~1h36 com GPU). O passo a passo completo está em §13.3–§13.6; em resumo, `make data && make train && make eval && make web`. Os resultados sobrescrevem `models/`, `reports/` e `demo/models/`; o `make web` também recopia `demo/vendor/` a partir do `npm`.
+
+---
+
 ## 1. Resumo do projeto
 
 | | Decisão |
@@ -39,15 +130,15 @@ Trabalho de graduação em Visão Computacional. Dada uma foto de rosto próxima
 | **Dados** | IMDB-clean ([rótulos](https://github.com/yiminglin-ai/imdb-clean), [imagens `imdb_crop`](https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/)) + LAGENDA ([rótulos](https://wildchlamydia.github.io/lagenda/); imagens dos espelhos [uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) e [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split), §4.7). Subconjunto de 24.751 rostos com cotas por idade; divisão por identidade em 71% / 14% / 14% (§4) |
 | **Pré-processamento** | Comum às duas soluções: detector YuNet (OpenCV), alinhamento por 5 landmarks, rosto 128×128 (§5) |
 | **Solução A** | LBP, HOG e LBP+HOG (Gabor como extra), depois PCA, depois SVM / Random Forest / k-NN (§6) |
-| **Solução B** | B1: CNN do zero. B2: MobileNetV3-Large pré-treinada no ImageNet, com cabeça de regressão e com cabeça DEX (§7) |
+| **Solução B** | B1: CNN do zero. B2: DINOv2 ViT-S/14 genérico (pré-treino auto-supervisionado, sem rótulos de idade) com fine-tuning, com cabeça de regressão e com cabeça DEX (§7) |
 | **Métricas** | MAE, RMSE, CS(5); acurácia balanceada, F1, ROC-AUC, % de menores aceitos e % de adultos barrados; matriz de confusão binária e por faixa; tempo de treino, tempo de inferência e tamanho (§8) |
-| **Hardware** | Tudo roda em CPU com 8 GB de RAM; GPU (Colab/Kaggle) é opcional (§7.7) |
+| **Hardware** | A Solução A roda em CPU (~45 min com a busca de hiperparâmetros). A B treina numa GPU NVIDIA modesta (RTX 3060 Laptop, 6 GB: 4 min a B1, ~11 min cada B2); em CPU também roda, mas leva horas (§7.7). Inferência em CPU: 3–13 ms por rosto na B, 9–16 ms no SVM da A |
 
 ```mermaid
 flowchart LR
     F["Foto (ex.: 3x4)"] --> P["Pré-processamento comum<br/>YuNet + alinhamento<br/>rosto 128x128"]
     P --> A["Solução A<br/>cinza + CLAHE<br/>LBP / HOG + PCA<br/>SVM, RF, k-NN"]
-    P --> B["Solução B<br/>RGB normalizado<br/>CNN do zero, MobileNetV3<br/>regressão, DEX"]
+    P --> B["Solução B<br/>RGB normalizado<br/>CNN do zero, DINOv2<br/>regressão, DEX"]
     A --> S["Idade estimada"]
     B --> S
     S --> D{"idade ≥ τ ?"}
@@ -68,11 +159,11 @@ flowchart LR
 | 2 | Metadados, amostragem e divisão | CSV unificado, análise exploratória, cotas por idade, split por identidade | `metadata.csv` + histogramas | 3–4 h | minutos |
 | 3 | Pré-processamento | detecção, alinhamento e recorte; inspeção visual; taxa de descarte | `faces128/` (~29 mil JPEGs, ~200 MB) | 3–5 h | ~20–40 min |
 | 4 | Avaliação comum | `metrics.py`, formato único de predições, gráficos, baselines triviais | `evaluate.py` | 3–4 h | — |
-| 5 | Solução A | LBP/HOG, PCA, SVM/RF/k-NN, busca de hiperparâmetros | predições + tabela de validação | 6–8 h | ~1–3 h |
-| 6 | Solução B | CNN do zero; MobileNetV3 com regressão e DEX; curvas | checkpoints, curvas, predições | 8–10 h | ~3–5 h |
+| 5 | Solução A | LBP/HOG, PCA, SVM/RF/k-NN, busca de hiperparâmetros | predições + tabela de validação | 6–8 h | ~45 min (medido, CPU) |
+| 6 | Solução B | CNN do zero; DINOv2 com regressão e DEX; curvas | checkpoints, curvas, predições | 8–10 h | ~26 min por semente (medido, GPU) |
 | 7 | Comparação e análises | tabela final, erros por faixa, exemplos, viés, tempos | figuras e tabelas | 4–6 h | minutos |
 | 8 | Relatório e demo | discussão, ética, slides, `predict.py` | relatório + demo | 5–7 h | — |
-| | **Total** | | | **≈ 35–50 h** | **≈ 6–10 h de CPU** |
+| | **Total** | | | **≈ 35–50 h** | **≈ 1h36 do treino à exportação** (3 sementes na B; sem contar o download) |
 
 ### 2.2 Cronograma sugerido (5 semanas, ~8–10 h por semana)
 
@@ -91,7 +182,7 @@ flowchart LR
 | Mínimo (MVP) | Extras, só se sobrar tempo |
 |---|---|
 | LBP, HOG e LBP+HOG com SVM; Random Forest e k-NN com a melhor característica | Filtros de Gabor (A6); características geométricas com MediaPipe (A7) |
-| CNN do zero (B1); MobileNetV3 com regressão (B2-reg) e com DEX (B2-dex) | Fine-tuning total; resolução 224 px em GPU (Colab/Kaggle) |
+| CNN do zero (B1); DINOv2 com regressão (B2-reg) e com DEX (B2-dex) | Fine-tuning total; resolução 224 px |
 | Todas as métricas, matrizes de confusão e curvas de treino | Zona de incerteza (3 saídas) com curva cobertura × erro |
 | Análise de erros por faixa e por fonte; viés por gênero | Teste externo no UTKFace (generalização e viés por etnia) |
 | Tempo de treino, tempo de inferência e tamanho dos modelos | Grad-CAM; subconjunto frontal; demo com webcam |
@@ -129,7 +220,7 @@ O classificador binário direto não é descartado: na Solução A ele também �
 - **Escore `s`:** idade prevista (regressão e DEX) ou P(≥ 18) (DEX e classificadores binários).
 - **τ_bal:** limiar que maximiza a acurácia balanceada **na validação**. Para modelos de regressão esperamos τ_bal > 18, porque eles superestimam a idade de jovens (regressão à média).
 - **τ_seg (ponto de segurança):** menor limiar que mantém no máximo 5% dos menores classificados como maiores na validação. Reportamos quanto isso custa em adultos barrados.
-- **Zona de incerteza (extra):** se `s` cair em [τ_baixo, τ_alto], a resposta é "inconclusivo, pedir documento". Reportar a curva cobertura × erro.
+- **Decisão em três saídas (implementada):** "maior" se `s ≥ τ_seg`; "menor" se `s < τ_inf`; senão "inconclusivo, pedir documento". τ_inf é o maior limiar que barra no máximo 5% dos adultos **na validação** (`decision.max_adults_blocked`). É como sistemas reais operam (a "idade de desafio" de serviços comerciais): o modelo decide sozinho só os casos claros. O `evaluate.py` reporta, no teste, a fração decidida, os menores aceitos e os adultos barrados (em % de cada classe) e o acerto entre os decididos; a figura `decisao_tres_saidas.png` mostra a decisão por idade real. Na demo: `python -m src.predict foto.jpg --tres`.
 - O conjunto de teste **nunca** é usado para escolher τ.
 
 ### 3.4 Por que perto dos 18 é difícil, e o que esperar
@@ -182,7 +273,7 @@ O classificador binário direto não é descartado: na Solução A ele também �
 | LAGENDA, imagens (plano original) | `lagenda_benchmark_images.zip` (mesmo README) | ≈ 47 GB | `gdown` ou navegador. **Bloqueado por cota do Google Drive** quando tentamos |
 | **LAGENDA, imagens (usado)** | só as imagens amostradas, dos espelhos [uaebn/lagenda](https://huggingface.co/datasets/uaebn/lagenda) e [uaebn/lagenda_split](https://huggingface.co/datasets/uaebn/lagenda_split) no Hugging Face (CC BY 2.0) | 6,5 GB | `python -m src.data.download images` (16 downloads em paralelo, ~15 min) |
 | IMDB, metadados | `imdb_meta.tar` (contém `imdb/imdb.mat`), da [página do IMDB-WIKI](https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/) | 23 MB | `python -m src.data.download meta` |
-| **IMDB, imagens (usado)** | só os 14.235 rostos amostrados, lidos **de dentro** do `imdb_crop.tar` remoto por requisições HTTP Range | 218 MB | `python -m src.data.download images` (32 conexões, ~15 min). Os offsets de cada arquivo no `.tar` estão em `configs/imdb_crop_index.csv.gz` (só nomes e posições, sem imagens) |
+| **IMDB, imagens (usado)** | só os 14.235 rostos amostrados, lidos **de dentro** do `imdb_crop.tar` remoto por requisições HTTP Range | 218 MB | `python -m src.data.download images` (8 conexões). Os offsets de cada arquivo no `.tar` estão em `configs/imdb_crop_index.csv.gz` (só nomes e posições, sem imagens) |
 
 Disco necessário com esse caminho: ~8 GB (imagens do LAGENDA + rostos do IMDB + saídas). O `.tar` inteiro (`--full-imdb`) só é necessário se as cotas mudarem; nesse caso, o servidor da ETH entrega de ~0,3 a 10 MB/s, e o download leva de 15 min a algumas horas.
 
@@ -723,33 +814,37 @@ Cada experimento gera as duas versões: a regressão, com limiar τ, e o classif
 
 - **Arquitetura:** 5 blocos de [conv 3×3 → BatchNorm → ReLU] × 2 + max-pooling (16 → 32 → 64 → 128 → 256 canais), seguidos de pooling global, dropout 0,3 e uma camada linear com 1 saída (idade). São 1,2 M de parâmetros, com entrada 112×112.
 - **Papel:** mostrar o que uma CNN aprende com ~21 mil rostos e nenhum conhecimento prévio. Esperamos que seja mais robusta que a Solução A, mas pior que o transfer learning e com mais overfitting.
-- **Custo medido:** ~2,3 min por época (21 mil imagens, CPU), ou seja, 30 épocas em ~1h10.
+- **Custo medido:** na GPU (RTX 3060 Laptop), ~8 s por época de 17,7 mil rostos, 30 épocas em ~4 min. Em CPU, ~2,3 min por época (~1h10 no total).
 - **Por que canais estreitos no início:** uma versão com 4 blocos de 32 → 256 canais foi 3,6× mais lenta (24 ms por imagem). As primeiras camadas, em resolução cheia, dominam o custo.
 
-### 7.2 B2: transfer learning com MobileNetV3-Large
+### 7.2 B2: transfer learning com DINOv2 ViT-S/14
 
-**Por que MobileNetV3-Large** (pesos `IMAGENET1K_V2` do torchvision): foi a melhor relação custo-benefício em CPU entre os modelos medidos (§7.7). O fine-tuning completo a 112 px leva ~2,8 min por época, contra 4,4 (EfficientNet-B0), 4,8 (ResNet-18), 11 (ResNet-50) e 41 min (ResNet-50 a 224 px). Tem 3,5 M de parâmetros (14 MB).
+**O que é:** um backbone **genérico** de visão, o Vision Transformer pequeno (ViT-S, patch de 14 px) do DINOv2 (Oquab et al., 2024; pesos `timm/vit_small_patch14_dinov2.lvd142m`, Apache-2.0). Foi pré-treinado de forma **auto-supervisionada** (sem rótulos) em 142 M de imagens comuns; **não sabe nada de idade**. O fine-tuning com os nossos rostos é o que o especializa na tarefa. É o mesmo princípio de transfer learning de qualquer backbone pré-treinado (ImageNet, por exemplo); não usamos nenhum modelo pronto de estimativa de idade.
 
-**Nova cabeça:** Linear(960 → 512) → Hardswish → Dropout(0,3) → Linear(512 → 101) no DEX, ou → 1 na regressão.
+**Por que DINOv2 (e não MobileNetV3, a escolha original):** o plano inicial usava a MobileNetV3-Large porque tudo rodaria em CPU (§7.7). Com uma GPU disponível (RTX 3060, 6 GB), o custo deixou de ser o gargalo e trocamos o backbone por um de representação mais forte: as características auto-supervisionadas do DINOv2 transferem melhor para tarefas visuais finas, como diferenças sutis de textura e forma do rosto. Ele ainda é pequeno (~22 M de parâmetros, ~86 MB em fp32) e pode rodar no navegador (WebGPU). **A abordagem não muda:** mesmas entradas, augmentation, cabeças, perdas, fases de fine-tuning, early stopping e avaliação; muda só o backbone.
+
+**Entrada:** 126×126 (múltiplo do patch de 14 px: 9×9 = 81 patches), a partir dos rostos alinhados de 128 px. Normalização do ImageNet, a mesma do pré-treino.
+
+**Nova cabeça:** sobre o token de classe (384 dims): Linear(384 → 512) → GELU → Dropout(0,3) → Linear(512 → 101) no DEX, ou → 1 na regressão.
 
 **Estratégia de fine-tuning:**
 
 | Fase | O que treina | Taxa de aprendizado | Épocas | Por quê |
 |---|---|---|---|---|
-| 1. Aquecimento da cabeça | só a cabeça; backbone congelado e BatchNorm em modo `eval` | 1e-3 | 2–3 | uma cabeça aleatória gera gradientes grandes que destruiriam os pesos pré-treinados se tudo treinasse junto |
-| 2. Fine-tuning parcial | os 5 últimos blocos de `features` + a cabeça (3,1 M de 3,5 M de parâmetros) | backbone 1e-4; cabeça 1e-3 | até 20, com early stopping | as camadas iniciais detectam bordas e texturas genéricas (parecidas com Gabor e HOG) e já servem; as finais codificam conceitos do ImageNet (cachorros, carros) e precisam se adaptar a "idade" |
-| 3. Opcional | todas as camadas | 1e-5 a 3e-5 | 3–5 | ganho marginal; custa o dobro por época |
+| 1. Aquecimento da cabeça | só a cabeça; backbone congelado | 1e-3 | 3 | uma cabeça aleatória gera gradientes grandes que destruiriam os pesos pré-treinados se tudo treinasse junto |
+| 2. Fine-tuning parcial | os 6 últimos dos 12 blocos do transformer + LayerNorm final + cabeça (10,9 M de 21,8 M de parâmetros) | backbone 3e-5; cabeça 1e-3 | até 20, com early stopping | os blocos iniciais codificam padrões genéricos (bordas, texturas, partes) e já servem; os finais precisam se adaptar a "idade". ViTs pedem taxa menor que CNNs no ajuste fino |
+| 3. Opcional | todas as camadas | 1e-5 | 3–5 | ganho marginal |
 
-**Detalhe importante:** `requires_grad = False` não impede que a BatchNorm atualize as médias móveis. As BNs congeladas precisam ficar em modo `eval` (função `train_mode` abaixo).
+**Detalhe:** o ViT usa LayerNorm, que não tem médias móveis; a função `train_mode` (que mantém as BatchNorms congeladas em modo `eval`) continua necessária para a B1.
 
 **Por que não outras arquiteturas:**
 
 | Arquitetura | Motivo para não usar |
 |---|---|
-| ResNet-50 | 4–15× mais lenta em CPU (§7.7); 95 MB |
-| VGG-Face | ~140 M de parâmetros (> 500 MB), lenta em CPU. Foi treinada para reconhecer a **mesma pessoa em idades diferentes**, ou seja, para ser parcialmente invariante à idade, o que exige fine-tuning profundo para recuperar essa informação |
-| EfficientNet-B0 | um pouco mais precisa no ImageNet, mas 1,6× mais lenta que a MobileNetV3 em CPU, com ganho incerto para idade |
-| ViT / MiVOLO | precisam de GPU. O MiVOLO usa também o recorte do corpo, que uma foto 3x4 não tem |
+| MobileNetV3-Large | escolha original para CPU (§7.7); representação mais fraca que a do DINOv2 |
+| ResNet-50 | mais pesada (24 M) sem ganho esperado sobre o DINOv2 |
+| VGG-Face | ~140 M de parâmetros. Foi treinada para reconhecer a **mesma pessoa em idades diferentes**, ou seja, para ser parcialmente invariante à idade |
+| MiVOLO e outros modelos de idade prontos | já são estimadores de idade treinados por terceiros (e com licença não comercial); usar um deles não seria o nosso modelo. O MiVOLO usa também o recorte do corpo, que uma foto 3x4 não tem |
 
 ### 7.3 DEX vs. regressão direta
 
@@ -766,13 +861,12 @@ Cada experimento gera as duas versões: a regressão, com limiar τ, e o classif
 - **Experimento:** B2-reg e B2-dex usam o mesmo backbone, a mesma augmentation e o mesmo número de épocas. Só muda a cabeça, então a diferença mede o efeito da formulação.
 
 <details>
-<summary><b>Código: <code>src/deep/models.py</code> com CNN, MobileNetV3, congelamento e DEX (testado)</b></summary>
+<summary><b>Código: <code>src/deep/models.py</code> com CNN, DINOv2, congelamento e DEX (testado)</b></summary>
 
 ```python
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torchvision import models
 
 N_AGES = 101                                   # DEX: classes de 0 a 100 anos
 AGES = torch.arange(N_AGES, dtype=torch.float32)
@@ -795,23 +889,32 @@ class SimpleCNN(nn.Module):
         return self.head(self.features(x))
 
 
-def build_mobilenet(head="dex", pretrained=True):
-    """B2: MobileNetV3-Large (ImageNet) com nova cabeça: 101 logits (DEX) ou 1 saída (regressão)."""
-    w = models.MobileNet_V3_Large_Weights.IMAGENET1K_V2 if pretrained else None
-    m = models.mobilenet_v3_large(weights=w)
-    out = N_AGES if head == "dex" else 1
-    m.classifier = nn.Sequential(nn.Linear(960, 512), nn.Hardswish(), nn.Dropout(0.3), nn.Linear(512, out))
-    return m
+class DinoV2Age(nn.Module):
+    """B2: DINOv2 ViT-S/14 genérico (auto-supervisionado, sem rótulos de idade) + nova cabeça."""
+    def __init__(self, head="dex", pretrained=True, img_size=126):
+        super().__init__()
+        import timm
+        self.features = timm.create_model("vit_small_patch14_dinov2.lvd142m", pretrained=pretrained,
+                                          num_classes=0, img_size=img_size)
+        self.stages = self.features.blocks                  # 12 blocos do transformer
+        self.stage_extras = [self.features.norm]             # LayerNorm final: liberada junto com os blocos
+        out = N_AGES if head == "dex" else 1
+        self.classifier = nn.Sequential(nn.Linear(self.features.num_features, 512), nn.GELU(), nn.Dropout(0.3),
+                                        nn.Linear(512, out))
+
+    def forward(self, x):
+        return self.classifier(self.features(x))
 # Regressão: iniciar o bias da última camada com a idade média do treino, ex.:
 # nn.init.constant_(m.classifier[-1].bias, float(train_ages.mean()))
 
 
 def freeze_backbone(m, n_trainable_blocks=0):
-    """Fase 1: n=0 (só a cabeça treina). Fase 2: libera os n últimos blocos de m.features."""
+    """Fase 1: n=0 (só a cabeça treina). Fase 2: libera os n últimos blocos do backbone (m.stages)."""
     for p in m.features.parameters():
         p.requires_grad = False
     if n_trainable_blocks > 0:
-        for blk in m.features[-n_trainable_blocks:]:
+        stages = getattr(m, "stages", m.features)
+        for blk in list(stages[-n_trainable_blocks:]) + list(getattr(m, "stage_extras", [])):
             for p in blk.parameters():
                 p.requires_grad = True
 
@@ -910,7 +1013,7 @@ eval_tf = T.Compose([T.ToImage(), T.Resize(112, antialias=True),
 import csv
 import time
 import torch
-from src.deep.models import build_mobilenet, freeze_backbone, train_mode, dex_loss, dex_predict
+from src.deep.models import DinoV2Age, freeze_backbone, train_mode, dex_loss, dex_predict
 
 
 def run_epoch(model, loader, loss_fn, opt=None):
@@ -955,14 +1058,14 @@ def fit(model, train_dl, val_dl, loss_fn, param_groups, max_epochs, ckpt, log_cs
     return best
 
 
-model = build_mobilenet("dex")
+model = DinoV2Age("dex")
 freeze_backbone(model, 0)                                     # fase 1: só a cabeça
 fit(model, train_dl, val_dl, dex_loss, [{"params": model.classifier.parameters(), "lr": 1e-3}],
     max_epochs=3, ckpt="models/b2_dex.pt", log_csv="reports/results/log_b2_dex.csv", patience=99)
-freeze_backbone(model, 5)                                     # fase 2: 5 últimos blocos + cabeça
+freeze_backbone(model, 6)                                     # fase 2: 6 últimos blocos + cabeça
 fit(model, train_dl, val_dl, dex_loss,
     [{"params": model.classifier.parameters(), "lr": 1e-3},
-     {"params": [p for p in model.features.parameters() if p.requires_grad], "lr": 1e-4}],
+     {"params": [p for p in model.features.parameters() if p.requires_grad], "lr": 3e-5}],
     max_epochs=20, ckpt="models/b2_dex.pt", log_csv="reports/results/log_b2_dex.csv")
 ```
 
@@ -974,34 +1077,34 @@ fit(model, train_dl, val_dl, dex_loss,
 - Para cada modelo, gerar `curvas_<modelo>.png` com dois painéis: perda e MAE por época (treino vs. validação), marcando as reduções da taxa de aprendizado e a época escolhida.
 - **Como ler:** distância crescente entre treino e validação indica overfitting; um platô seguido de queda depois da redução da taxa mostra o scheduler funcionando; MAE de validação subindo dispara o early stopping.
 
-### 7.7 Custo medido em CPU
+### 7.7 Custo medido
 
-Medições com Ryzen 7 7735HS (8 núcleos, 8 threads no PyTorch), batch de 64, passo completo de treino (forward + backward + otimizador) com dados sintéticos. Não inclui a leitura das imagens: some ~20–50%. Outra máquina pode ser 2–3× mais lenta.
+**Execução completa (RTX 3060 Laptop, 6 GB; Ryzen 7 6800H).** Tempos tirados dos logs `reports/results/log_<modelo>.csv` e `train_<modelo>_s<semente>.out`, com a Solução A rodando ao mesmo tempo na CPU. Inferência em CPU, batch 1, mediana de 200 rostos do teste (`benchmark.csv`).
+
+| Modelo | Entrada | Época (fase 1 / fase 2) | Épocas usadas | Treino total (3 sementes) | Inferência CPU (ms/rosto) | Parâmetros | Tamanho |
+|---|---|---|---|---|---|---|---|
+| B1: CNN do zero | 112 | 8 s | 30 | 4,0–4,1 min | 2,4 | 1,2 M | 4,8 MB |
+| B2-reg: DINOv2 ViT-S/14 + regressão | 126 | 16 s / 29 s | 3 + 20 | 10,5–11,0 min | 12,3 | 21,8 M | 87 MB |
+| B2-dex: DINOv2 ViT-S/14 + DEX | 126 | 16 s / 30 s | 3 + 19–20 | 10,3–10,8 min | 12,3 | 21,8 M | 87 MB |
+
+Uma semente das três redes leva ~26 min; as 3 sementes, ~1h18. A fase 2 do DINOv2 usa ~1,1 GB de memória de vídeo (batch 64, fp32), então cabe em GPUs bem menores que a usada. Detecção + alinhamento custam mais 1,1 ms por imagem nas duas soluções. Na Solução A, a extração de características + SVM custam 8–16 ms por rosto, e a busca de hiperparâmetros de A1–A6 inteira levou ~45 min em CPU (4 threads); o re-treino final de cada SVM, 30–47 s.
+
+**Planejamento original (CPU).** A tabela abaixo é a medição em CPU (Ryzen 7 7735HS, 8 threads, batch 64, dados sintéticos, sem contar a leitura das imagens) que motivou a MobileNetV3 no plano original, quando não havia GPU. Ficou como registro: com GPU, o custo deixou de ser o gargalo e a MobileNetV3 foi trocada pelo DINOv2 (§7.2, §10). Sem GPU, o código roda igual com `--device cpu`; a B2 levaria horas.
 
 | Modelo | Resolução | Treino (ms/img) | Minutos por época (21 mil imagens) | Inferência, batch 1 (ms/img) | Parâmetros | Tamanho |
 |---|---|---|---|---|---|---|
-| **B1: CNN do zero (5 blocos)** | 112 | 6,8 | ~2,3 | ~4 | 1,2 M | 5 MB |
-| **B2: MobileNetV3-L, fase 1** | 112 | 2,1 | ~0,7 | ~9 | 3,5 M | 14 MB |
-| **B2: MobileNetV3-L, fase 2** | 112 | 4,3 | ~1,4 | ~9 | 3,5 M | 14 MB |
-| MobileNetV3-L, fase 2 | 160 | 7,0 | ~2,3 | ~10 | 3,5 M | 14 MB |
-| MobileNetV3-L, fine-tuning total | 112 | 8,5 | ~2,8 | ~11 | 3,5 M | 14 MB |
-| EfficientNet-B0, total | 112 | 13,3 | ~4,4 | ~9 | 4,1 M | 17 MB |
-| ResNet-18, total | 112 | 14,5 | ~4,8 | ~9 | 11,2 M | 45 MB |
+| B1: CNN do zero (5 blocos) | 112 | 6,8 | ~2,3 | ~4 | 1,2 M | 5 MB |
+| MobileNetV3-L (plano original), fase 2 | 112 | 4,3 | ~1,4 | ~9 | 3,5 M | 14 MB |
 | ResNet-50, total | 112 | 33,4 | ~11 | ~21 | 23,7 M | 95 MB |
 | ResNet-50, total | 224 | 124 | ~41 | ~42 | 23,7 M | 95 MB |
-
-Para comparação, na Solução A o pré-processamento + LBP + HOG custam ~14 ms por imagem e a predição do SVM ~1,5 ms. O tempo de inferência das duas soluções é parecido; a diferença está no treino e no desempenho.
-
-**GPU (opcional):** no Colab ou no Kaggle (GPU T4 gratuita) o mesmo código roda com `device="cuda"`, resolução 224 e fine-tuning total. Não é necessário para o trabalho.
-
-**Medido na implementação:** com a Solução A rodando em paralelo, a B1 levou 202 s por época (17.675 imagens de treino), o que dá até ~1h40 para 30 épocas. Sozinha, deve ficar perto dos ~2 min por época da tabela.
 
 ### 7.8 Notas de implementação (`src/deep/`)
 
 - Os 24.751 rostos são decodificados uma vez para a RAM (~1,2 GB, ~10 s) em vez de ler JPEG a cada época; a augmentation continua nos 4 workers do `DataLoader`.
-- B1 usa regressão L1 com o bias iniciado na idade média do treino. B2 roda a fase 1 (3 épocas, só a cabeça) e a fase 2 (até 20 épocas, 5 últimos blocos), com o log das duas no mesmo `reports/results/log_<modelo>.csv` (coluna `phase`).
+- B1 usa regressão L1 com o bias iniciado na idade média do treino. B2 roda a fase 1 (3 épocas, só a cabeça) e a fase 2 (até 20 épocas, 6 últimos blocos do transformer), com o log das duas no mesmo `reports/results/log_<modelo>.csv` (coluna `phase`).
 - O DEX salva `age_pred` (valor esperado) e `p_adult` (P(≥ 18)); na avaliação, a decisão usa `p_adult`.
 - Não implementado: fine-tuning total (fase 3), Grad-CAM.
+- **GPU:** `src.deep.train` usa CUDA automaticamente quando disponível (`--device cpu` força a CPU). Os workers do `DataLoader` usam `fork` no Linux para compartilhar as imagens decodificadas (o padrão do Python 3.14, `forkserver`, copiaria ~1 GB por worker).
 
 ---
 
@@ -1031,28 +1134,65 @@ Para comparação, na Solução A o pré-processamento + LBP + HOG custam ~14 ms
 | Faixas | Acurácia, F1 macro, matriz de confusão 6×6 | ŷ discretizado em 0–12, 13–17, 18–24, 25–39, 40–59, 60+ | mostra para onde vão os erros |
 | Custo | Tempo de treino, ms por imagem, MB, número de parâmetros (ou de vetores de suporte) | — | viabilidade prática |
 
-Atenção: o SVM guarda os vetores de suporte e o PCA guarda uma matriz de 256 × 11.876. O modelo clássico **não é necessariamente menor** que a MobileNet; é preciso medir.
+Atenção: o SVM guarda os vetores de suporte e o PCA guarda uma matriz de 256 × 11.876. O modelo clássico **não é necessariamente menor** que a rede; é preciso medir.
 
-### 8.3 Tabelas comparativas (a preencher)
+### 8.3 Tabelas comparativas
 
-**Qualidade, no conjunto de teste:**
+Copiadas de `reports/results/resultados.md` e `benchmark.csv` (semente 42; a tabela completa, com todos os A e os subgrupos, está no arquivo). Melhor A e melhor B escolhidos pela validação: **A6-bin** e **B2-dex**.
+
+**Qualidade, no conjunto de teste (3.548 rostos), com IC de 95%:**
 
 | ID | Modelo | MAE ↓ | RMSE ↓ | CS(5) ↑ | AUC ↑ | Acur. bal. em τ_bal ↑ | Menores aceitos em τ_bal ↓ | Adultos barrados em τ_seg ↓ |
 |---|---|---|---|---|---|---|---|---|
-| — | Baseline trivial | | | | 0,50 | 50% | | |
-| A3 | LBP + HOG → PCA → SVR / SVC | | | | | | | |
-| A4 | … → Random Forest | | | | | | | |
-| A5 | … → k-NN | | | | | | | |
-| B1 | CNN do zero (L1) | | | | | | | |
-| B2-reg | MobileNetV3 + regressão L1 | | | | | | | |
-| B2-dex | MobileNetV3 + DEX | | | | | | | |
+| — | Baseline trivial | 19,30 | 22,43 | 7,1% | 0,500 | 50,0% | 100% | 0% |
+| A1-reg | LBP → PCA → SVR | 10,95 | 14,40 | 31,5% | 0,817 | 73,6% | 19,5% | 58,9% |
+| A2-reg | HOG → PCA → SVR | 11,23 | 14,52 | 29,7% | 0,797 | 71,8% | 24,5% | 57,5% |
+| A3-reg | LBP + HOG → PCA → SVR | 10,34 [10,06; 10,63] | 13,56 | 32,9% | 0,824 | 73,4% [72,0; 75,0] | 14,6% | 56,2% |
+| A3-bin | LBP + HOG → PCA → SVC | — | — | — | 0,856 | 77,4% [75,9; 78,9] | 21,3% | 55,8% |
+| A4-reg | … → Random Forest | 15,05 | 18,42 | 17,5% | 0,717 | 64,9% | 35,5% | 72,0% |
+| A5-reg | … → k-NN | 15,13 | 18,36 | 19,0% | 0,692 | 63,8% | 26,7% | 71,2% |
+| A6-reg | LBP + HOG + Gabor → SVR | 10,16 [9,87; 10,45] | 13,36 | 33,4% | 0,827 | 74,0% [72,4; 75,6] | 18,2% | 54,7% |
+| **A6-bin** | LBP + HOG + Gabor → SVC (melhor A) | — | — | — | 0,860 | 77,1% [75,7; 78,6] | 16,9% | 54,0% |
+| B1 | CNN do zero (L1) | 6,17 [5,94; 6,39] | 9,01 | 57,6% | 0,914 | 82,9% [81,5; 84,3] | 14,1% | 39,7% |
+| B2-reg | DINOv2 + regressão L1 | **5,11** [4,93; 5,29] | **7,51** | **64,4%** | 0,940 | **85,7%** [84,3; 87,1] | 14,9% | 32,7% |
+| **B2-dex** | DINOv2 + DEX (melhor B) | 5,12 [4,93; 5,30] | 7,58 | **64,4%** | **0,941** | 84,8% [83,5; 86,1] | **12,4%** | **31,3%** |
 
-**Custo:**
+**McNemar** (decisão em τ_bal, mesmos rostos): só A6-bin acerta em 234 rostos, só B2-dex acerta em 561; p = 8,6 × 10⁻³². A diferença entre as soluções é significativa.
 
-| ID | Tempo de treino | Inferência (ms/img), modelo | Inferência (ms/img), total com detecção | Tamanho (MB) | Parâmetros ou vetores de suporte |
+**Estabilidade (Solução B, 3 sementes: 42, 43, 44; média ± desvio no teste):**
+
+| Modelo | MAE | AUC | Acur. bal. em τ_bal | Adultos barrados em τ_seg | Decididos (3 saídas) |
 |---|---|---|---|---|---|
-| A3 | | | | | |
-| … | | | | | |
+| B1 | 6,17 ± 0,03 | 0,917 ± 0,003 | 83,0 ± 0,3% | 40,1 ± 0,5% | 64,6 ± 1,0% |
+| B2-reg | 5,12 ± 0,06 | 0,941 ± 0,001 | 85,9 ± 0,2% | 33,5 ± 1,4% | 72,0 ± 0,9% |
+| B2-dex | 5,07 ± 0,04 | 0,943 ± 0,002 | 85,3 ± 0,5% | 31,3 ± 2,1% | 74,2 ± 1,6% |
+
+B2-reg e B2-dex empatam: as diferenças entre as duas cabeças são menores que a variação entre sementes. As duas superam a B1 com folga em todas as sementes.
+
+**Decisão em três saídas (§3.3; τ_inf barra ≤ 5% dos adultos e τ_seg aceita ≤ 5% dos menores na validação):**
+
+| Modelo | Decididos ↑ | Menores aceitos ↓ | Adultos barrados ↓ | Acerto entre os decididos ↑ |
+|---|---|---|---|---|
+| A6-bin | 51,6% | 4,4% | 5,7% | 89,5% |
+| B1 | 65,6% | 5,0% | 5,2% | 92,1% |
+| B2-reg | 72,6% | 4,7% | 4,3% | 93,9% |
+| B2-dex | 73,4% | 3,5% | 4,7% | 94,0% |
+
+Com a mesma margem de erro (~5% em cada sentido), a B2 resolve sozinha ~3 de cada 4 pessoas e manda o resto para verificação com documento; a melhor A resolve só metade.
+
+**Custo** (inferência em CPU, batch 1; "total" soma 1,1 ms de detecção + alinhamento; treino da A = re-treino final, sem a busca):
+
+| ID | Tempo de treino | Inferência (ms/img), modelo | Inferência (ms/img), total | Tamanho (MB) | Parâmetros ou vetores de suporte |
+|---|---|---|---|---|---|
+| A3-reg | 41 s | 15,3 | 16,5 | 28,0 | 14.121 VS |
+| A4-reg | 16 s | 33,7 | 34,8 | 34,7 | — |
+| A5-reg | 0 s | 92,5 | 93,6 | 20,1 | — |
+| A6-bin | 31 s | 35,8 | 36,9 | 26,5 | 11.957 VS |
+| B1 | 4,1 min (GPU) | 2,4 | 3,5 | 4,8 | 1,18 M |
+| B2-reg | 10,6 min (GPU) | 12,3 | 13,4 | 87,1 | 21,76 M |
+| B2-dex | 10,3 min (GPU) | 12,3 | 13,4 | 87,3 | 21,81 M |
+
+O modelo clássico **não é menor nem mais rápido** que a rede: os SVMs guardam 12–17 mil vetores de suporte (20–28 MB), e o A6 gasta ~25 ms só nos filtros de Gabor. A B1 é a mais leve de todas.
 
 Os números do teste vêm com **intervalo de confiança de 95% por bootstrap** (1.000 reamostragens). A diferença entre a melhor solução A e a melhor B na decisão binária é testada com o **teste de McNemar** (decisões pareadas nos mesmos rostos).
 
@@ -1077,6 +1217,10 @@ Detalhes: os limiares candidatos são os quantis do escore de validação (2.001
 | `roc.png` | curvas ROC de todos os modelos |
 | `exemplos.png` | grade com acertos e piores erros (menores aceitos, adultos barrados), com idade real e prevista; investigar causas (pose, maquiagem, barba, borrão, rótulo errado) |
 | `curvas_<modelo>.png` | curvas de treino (§7.6) |
+| `decisao_tres_saidas.png` | decisão em três saídas (maior / inconclusivo / menor) por idade real, melhor A e melhor B (§3.3) |
+| `mapa_oclusao.png` | **onde cada solução olha**: um quadrado cinza percorre o rosto alinhado e mede-se quanto o escore muda; média sobre 200 rostos de teste de 10–30 anos, sobre o rosto médio (não identifica ninguém). O método é o mesmo para A e B, então a comparação é justa (`src/eval/explain.py`) |
+
+**O que o mapa de oclusão mostrou:** as duas soluções dependem mais da região central (olhos, nariz e boca). Na A6-bin a sensibilidade é concentrada entre os olhos e espalha-se pelas bordas (cabelo, fundo), coerente com características fixas numa grade. Na B2-dex ela forma uma faixa vertical do meio da testa ao queixo (olhos, nariz e boca) e quase ignora o fundo: a rede aprendeu a olhar para o rosto, não para o contexto.
 
 Também entram:
 
@@ -1157,7 +1301,7 @@ def bootstrap_ci(age, pred, metric, n=1000, seed=0):
 1. **Representação aprendida, não projetada.** LBP, HOG e Gabor medem pistas definidas por nós, em escalas fixas. Uma CNN aprende, a partir dos dados, quais combinações de bordas, texturas e partes do rosto se relacionam com a idade, numa hierarquia (bordas, depois texturas, depois partes). As primeiras camadas de uma CNN aprendem filtros parecidos com Gabor e detectores de borda: a rede "contém" as características clássicas e vai além delas.
 2. **Invariâncias aprendidas.** Com profundidade, pooling e augmentation, a rede aprende a ignorar pose, iluminação, expressão e maquiagem. As características clássicas são invariantes só ao que foram desenhadas para ignorar: o LBP, a mudanças monotônicas de brilho; o HOG, a pequenas deformações.
 3. **Escala com os dados.** O treino do SVM RBF custa de O(n²) a O(n³) e limita o tamanho do conjunto. A CNN treina com SGD em O(n) por época e continua melhorando com mais dados.
-4. **Conhecimento prévio.** O transfer learning traz o que foi aprendido em 1,28 milhão de imagens do ImageNet.
+4. **Conhecimento prévio.** O transfer learning traz o que o DINOv2 aprendeu, sem rótulos, em 142 milhões de imagens comuns.
 5. **Otimização de ponta a ponta.** Na Solução A só o classificador é otimizado; as características são fixas. Na B, tudo é ajustado para o objetivo (idade).
 6. **Literatura.** Todo o estado da arte em idade "in the wild" é de redes profundas (DEX, MiVOLO). Os métodos manuais (BIF, AAM) tiveram bons resultados em bases controladas como FG-NET e MORPH, mas não em fotos "in the wild".
 
@@ -1171,11 +1315,11 @@ def bootstrap_ci(age, pred, metric, n=1000, seed=0):
 
 ### 9.3 Quadro comparativo
 
-| Critério | Clássica (LBP/HOG + SVM) | Redes neurais (MobileNetV3 + DEX) |
+| Critério | Clássica (LBP/HOG + SVM) | Redes neurais (DINOv2 + DEX) |
 |---|---|---|
 | Dados necessários | centenas a milhares de exemplos | milhares a milhões (o transfer learning reduz a necessidade) |
-| Custo de treino | minutos em CPU; o SVM cresce com ~n² | minutos a horas em CPU; GPU é o ideal |
-| Custo de inferência (+ ~5 ms de detecção e alinhamento em ambas) | ~9 ms (LBP + HOG) + ~1,5 ms (SVM, cresce com o número de vetores de suporte) | ~9 ms (MobileNet em CPU) |
+| Custo de treino (medido) | ~45 min em CPU com a busca de hiperparâmetros; 30–47 s o re-treino final de cada SVM, que cresce com ~n² | 4 min (B1) e ~11 min (B2) numa GPU de notebook; horas em CPU |
+| Custo de inferência em CPU (+ 1,1 ms de detecção e alinhamento em ambas) | 8–16 ms (características + SVM); 36 ms com Gabor (A6) | 2,4 ms (B1) e 12,3 ms (B2, DINOv2 ViT-S) |
 | Interpretabilidade | alta | baixa (Grad-CAM ajuda) |
 | Iluminação | LBP invariante a mudanças monotônicas e CLAHE ajuda, mas sombras laterais fortes atrapalham | aprende a robustez se os dados e a augmentation variarem |
 | Pose | sensível: a grade assume rosto frontal alinhado | mais robusta, aprende com exemplos variados |
@@ -1207,14 +1351,18 @@ def bootstrap_ci(age, pred, metric, n=1000, seed=0):
 | Divisão | por identidade/imagem, estratificada por fonte e idade | aleatória por imagem; splits oficiais | evita vazamento de identidade; uma regra só para as duas fontes |
 | Detector | YuNet (OpenCV) | Haar, dlib, MTCNN, RetinaFace | dá landmarks, é rápido e não traz dependências extras |
 | Alinhamento | similaridade com 5 pontos | nenhum; afim completa; homografia | preserva proporções, que são pistas de idade |
-| Resolução | 128 px (A) e 112 px (B) | 224 px | CPU; SSR-Net e C3AE estimam idade com 64×64 |
+| Resolução | 128 px (A), 112 px (B1) e 126 px (B2, múltiplo do patch de 14) | 224 px | custo; SSR-Net e C3AE estimam idade com 64×64 |
 | Características (A) | LBP + HOG (Gabor como extra) | SIFT/SURF; pixels crus | descritores densos de textura e forma; SIFT/SURF são para pontos-chave |
 | Redução | PCA ajustado no treino | nenhuma | custo do SVM e maldição da dimensionalidade no k-NN |
 | Validação (A) | split fixo de validação | validação cruzada | mesma divisão da Solução B; mais barato |
-| Backbone (B) | MobileNetV3-Large | ResNet-50, VGG-Face, EfficientNet, ViT/MiVOLO | custo medido em CPU (§7.7) |
+| Backbone (B) | DINOv2 ViT-S/14 (genérico, auto-supervisionado) | MobileNetV3-Large (plano original), ResNet-50, VGG-Face, MiVOLO | com GPU, o custo deixou de ser o gargalo; DINOv2 tem representação mais forte e ainda cabe no navegador; MiVOLO já é um estimador de idade pronto (§7.2) |
 | Cabeça (B) | DEX com rótulo suave e regressão L1 | regressão ordinal (CORAL), mean-variance | DEX foi pedido e dá P(≥ 18); as outras ficam como extras |
 | Ponto de operação | τ_bal e τ_seg calibrados na validação | τ = 18 fixo | a regressão à média desloca o melhor limiar |
-| Framework | PyTorch + torchvision (wheel de CPU) | TensorFlow/Keras | pesos pré-treinados prontos, API simples, instalação leve |
+| Framework | PyTorch + timm (wheel de CPU ou CUDA) | TensorFlow/Keras | pesos pré-treinados prontos, API simples |
+| Sementes (B) | 3 sementes (42, 43, 44), média ± desvio | uma única execução | mostra se a diferença entre modelos é maior que o ruído do treino |
+| Decisão | três saídas (maior / inconclusivo / menor) com τ_inf e τ_seg | só binária | com ~5% de erro em cada sentido, a B2 decide 73% dos casos; o resto vai para documento (§3.3) |
+
+**Histórico:** a B2 começou com a MobileNetV3-Large, escolhida para treinar em CPU; trocamos pelo DINOv2 ViT-S/14 porque, com uma GPU, o custo deixou de ser o gargalo (§7.2, §7.7). A abordagem (fine-tuning de um backbone genérico, mesmas cabeças, perdas e avaliação) não mudou.
 
 ---
 
@@ -1237,7 +1385,7 @@ def bootstrap_ci(age, pred, metric, n=1000, seed=0):
 
 **Práticas deste trabalho:**
 
-- Usar os datasets só para fins acadêmicos, respeitando os termos de cada um, e **não redistribuir imagens**. O `data/` fica no `.gitignore`; o repositório tem só código.
+- Usar os datasets só para fins acadêmicos, respeitando os termos de cada um, e **não redistribuir imagens**. O `data/` fica no `.gitignore`: o repositório tem código, resultados e os modelos treinados (§0.1), mas nenhuma imagem do dataset. Os pesos derivam de dados de uso só acadêmico, então valem os mesmos termos: não usar fora do contexto da disciplina.
 - **Não publicar rostos de menores** no repositório. No relatório, poucos exemplos e só os necessários.
 - Demo com fotos dos membros do grupo **só com consentimento**: processar em memória e não salvar.
 - Incluir no relatório um **cartão do modelo** (*model card*): uso pretendido (didático, não para decisão real), dados, métricas por grupo e limitações.
@@ -1263,7 +1411,7 @@ Mapeamento das etapas do projeto na tabela de técnicas da disciplina (domínio 
 | CNN (B1, B2) | Espaço × Rotulação e descrição | redes neurais (com filtros de convolução aprendidos) | Cap. 3, técnicas subsimbólicas, aprendizado supervisionado |
 | Limiar τ e zona de incerteza | Interpretação e classificação | classificadores baseados em regras | — |
 
-**Ponte entre as duas soluções** (bom para a apresentação): visualizar os filtros da primeira camada da MobileNet (`model.features[0][0].weight`) ao lado do banco de Gabor. A rede aprende sozinha detectores de borda e textura parecidos com os que a Solução A usa prontos.
+**Ponte entre as duas soluções** (bom para a apresentação): visualizar os filtros da primeira camada da B1 (`model.features[0][0].weight`) e os filtros de projeção de patches do DINOv2 (`model.features.patch_embed.proj.weight`) ao lado do banco de Gabor. As redes aprendem sozinhas detectores de borda e textura parecidos com os que a Solução A usa prontos.
 
 ---
 
@@ -1276,7 +1424,7 @@ Age-Detection-Using-Computer-Vision/
 ├── README.md
 ├── Makefile                      # make setup | data | quick | train | eval
 ├── requirements.txt
-├── .gitignore                    # data/, models/, docs/*.pdf, reports/quick/, figuras com rostos, .venv/
+├── .gitignore                    # data/, models/seeds/, docs/*.pdf, reports/quick/, figuras com rostos, .venv/, demo/node_modules/
 ├── configs/
 │   ├── default.yaml              # fontes dos dados, caminhos, cotas, tamanhos, hiperparâmetros, sementes
 │   └── imdb_crop_index.csv.gz    # offsets dos rostos amostrados dentro do imdb_crop.tar
@@ -1287,7 +1435,8 @@ Age-Detection-Using-Computer-Vision/
 │       ├── metadata.csv          # 1 linha por rosto: fonte, idade, gênero, grupo, split, caminho
 │       ├── faces128/             # rostos alinhados (JPEG)
 │       └── features/             # características clássicas (.npy) e PCA
-├── models/                       # YuNet .onnx, checkpoints .pt, modelos .joblib
+├── models/                       # VERSIONADO: YuNet .onnx, checkpoints .pt (B), modelos .joblib (A) (§0.1)
+├── demo/                         # VERSIONADO: index.html, app.js, bg.js, style.css, models/ (ONNX), vendor/ (ORT, three, Roboto)
 ├── src/
 │   ├── common/
 │   │   ├── config.py
@@ -1306,11 +1455,15 @@ Age-Detection-Using-Computer-Vision/
 │   │   └── train.py              # scaler + PCA + SVM/RF/k-NN + grade
 │   ├── deep/
 │   │   ├── dataset.py            # Dataset + transforms
-│   │   ├── models.py             # SimpleCNN, MobileNetV3, DEX
+│   │   ├── models.py             # SimpleCNN, DINOv2, DEX
 │   │   └── train.py              # fases, early stopping, logs
 │   ├── eval/
 │   │   ├── evaluate.py           # predictions/*.csv -> tabelas e figuras
 │   │   └── benchmark.py          # tempo de inferência e tamanho
+│   ├── web/
+│   │   ├── export.py             # melhor B -> demo/models/age.onnx, com conferência de equivalência
+│   │   ├── reference.py          # pipeline do app.js replicado em NumPy (conferência)
+│   │   └── server.py             # serve demo/ em 127.0.0.1 + POST /api/classical (Solução A)
 │   └── predict.py                # demo: foto -> idade estimada + decisão
 ├── docs/                         # artigos de referência (PDFs fora do git), relatório e slides
 └── reports/
@@ -1322,10 +1475,11 @@ Age-Detection-Using-Computer-Vision/
 ### 13.2 Ambiente
 
 ```bash
-make setup      # = python3 -m venv .venv + PyTorch só CPU (~200 MB em vez de vários GB com CUDA) + requirements.txt
+make setup TORCH_INDEX=cu132   # GPU NVIDIA (usado nos resultados; o índice deve corresponder à versão de CUDA do driver)
+make setup                     # alternativa só CPU (~200 MB em vez de vários GB); a Solução B fica bem mais lenta
 ```
 
-`requirements.txt`: `numpy`, `pandas`, `scipy`, `opencv-python`, `scikit-image`, `scikit-learn`, `matplotlib`, `tqdm`, `pyyaml`, `joblib`, `huggingface_hub`. Opcionais: `mediapipe` (características geométricas) e `grad-cam` (Grad-CAM).
+`requirements.txt` (versões fixadas): `numpy`, `pandas`, `scipy`, `opencv-python`, `scikit-image`, `scikit-learn`, `matplotlib`, `tqdm`, `pyyaml`, `joblib`, `huggingface_hub`, `pyarrow` (espelhos do Hugging Face), `timm` (DINOv2), `onnx`, `onnxscript` e `onnxruntime` (exportação para a demo). O PyTorch é instalado à parte pelo `make setup`, porque o índice depende de CPU ou CUDA.
 
 ### 13.3 Ordem de execução
 
@@ -1336,7 +1490,7 @@ git clone <repositório> && cd Age-Detection-Using-Computer-Vision
 make setup
 make data       # ~30–45 min, ~7 GB de download, ~8 GB de disco
 make quick      # opcional: confere que tudo roda (~5 min)
-make train      # horas em CPU (§13.6); rode dentro do tmux
+make train      # ~45 min (A, CPU) em paralelo com ~26 min (B, GPU) (§13.6); rode dentro do tmux
 make eval       # tabelas e figuras em reports/
 ```
 
@@ -1350,15 +1504,15 @@ O que `make data` faz, em ordem:
 | `faces` | `python -m src.data.eda` e `python -m src.data.preprocess_faces` | histograma de idades; detecção + alinhamento -> `faces128/` |
 | `features` | `python -m src.classical.extract_features` | LBP, HOG e Gabor -> `features/*.npy` |
 
-Os downloads são retomáveis: se cair, rode `make data` de novo e ele pula o que já existe. Testado num clone limpo: o split saiu idêntico à referência e as imagens baixadas, idênticas byte a byte às originais.
+Os downloads são retomáveis: se cair, rode `make data` de novo e ele pula o que já existe. Se o servidor da ETH estiver fora do ar ou bloqueando (ele limita muitas requisições seguidas: responde a ping, mas recusa HTTP), os rostos do IMDB podem vir do espelho [systemk-ai/imdb-wiki](https://huggingface.co/datasets/systemk-ai/imdb-wiki) (config `face`, revisão fixada em `configs/default.yaml`), que guarda os mesmos arquivos do `imdb_crop` byte a byte: `python -m src.data.download images --imdb-mirror` (~5,6 GB em shards baixados e apagados um por vez; cada rosto é conferido pelo tamanho no índice), depois `make faces features`. Testado num clone limpo: o split saiu idêntico à referência e as imagens baixadas, idênticas byte a byte às originais.
 
 Treino, avaliação e demo, um a um:
 
 ```bash
 python -m src.classical.train                                   # A1..A6 (ou --exp A1 A2 ...)
 python -m src.deep.train --model simplecnn --head reg           # B1
-python -m src.deep.train --model mobilenet --head reg           # B2-reg
-python -m src.deep.train --model mobilenet --head dex           # B2-dex
+python -m src.deep.train --model dinov2 --head reg              # B2-reg
+python -m src.deep.train --model dinov2 --head dex              # B2-dex
 python -m src.eval.evaluate                                     # tabelas e figuras em reports/
 python -m src.eval.benchmark                                    # tempo de inferência e tamanho
 python -m src.predict caminho/da/foto.jpg                       # demo (melhor A e melhor B)
@@ -1384,11 +1538,12 @@ python -m src.predict caminho/da/foto.jpg                       # demo (melhor A
   split: {n_folds: 7, test_fold: 0, val_fold: 1}
   face: {size: 128, template_scale: 0.75, template_shift_y: -0.05, yunet: models/face_detection_yunet_2026may.onnx}
   classical: {lbp: {P: 8, R: 1, grid: 8}, hog: {cell: 8}, pca: [128, 256]}
-  deep: {input: 112, batch: 64, lr_head: 1.0e-3, lr_backbone: 1.0e-4, patience: 5}
-  decision: {adult_age: 18, max_minors_accepted: 0.05}
+  deep: {input: 112, batch: 64, lr_head: 1.0e-3, patience: 5,
+         dinov2: {input: 126, unfreeze_blocks: 6, lr_backbone: 3.0e-5}}
+  decision: {adult_age: 18, max_minors_accepted: 0.05, max_adults_blocked: 0.05}
   ```
 
-- **Versionamento:** só código, configurações e um `splits.csv` (`face_id`, `split`) para reprodutibilidade. Nada de imagens, características ou checkpoints no git.
+- **Versionamento:** código, configurações, `splits.csv` (`face_id`, `split`), predições, métricas, figuras sem rostos individuais e os **modelos finais** (`models/`, `demo/models/`, `demo/vendor/`), para que ninguém precise retreinar (§0). Nada de imagens do dataset nem de características (`.npy`) no git.
 
 ### 13.5 Modo rápido (teste do pipeline)
 
@@ -1398,46 +1553,68 @@ Com `QUICK=1`, os treinos usam 2.000 rostos de treino, 500 de validação e 500 
 export QUICK=1
 python -m src.classical.train
 python -m src.deep.train --model simplecnn --head reg
-python -m src.deep.train --model mobilenet --head reg
-python -m src.deep.train --model mobilenet --head dex
+python -m src.deep.train --model dinov2 --head reg
+python -m src.deep.train --model dinov2 --head dex
 python -m src.eval.evaluate && python -m src.eval.benchmark
 unset QUICK
 ```
 
-Tempo medido: ~3 min de treino para os 15 modelos, mais ~2 min de avaliação.
+Tempo medido (versão anterior, em CPU): ~3 min de treino para os 15 modelos, mais ~2 min de avaliação.
 
 ### 13.6 Treinos completos
 
-Os treinos completos levam horas em CPU e devem rodar numa sessão que não caia (`tmux`, `screen` ou `nohup`). Estimativas nesta máquina:
+Rodam numa sessão que não caia (`tmux`, `screen` ou `nohup`). Tempos medidos (Ryzen 7 6800H + RTX 3060 Laptop):
 
-| Etapa | Tempo estimado |
+| Etapa | Tempo medido |
 |---|---|
-| `src.classical.train` (A1–A6, grades completas) | ~45–60 min; o SVM é monothread, então pode rodar em paralelo com a B1 |
-| B1 (até 30 épocas) | ~1–1h40 |
-| B2-reg e B2-dex (3 + até 20 épocas cada) | ~30–40 min cada |
+| `src.classical.train` (A1–A6, grades completas, CPU, 4 threads) | ~45 min; roda em paralelo com a B, que usa a GPU |
+| B1 (30 épocas, GPU) | ~4 min por semente |
+| B2-reg e B2-dex (3 + até 20 épocas cada, GPU) | ~10,5–11 min cada, por semente |
+| `evaluate` + `benchmark` + `explain` + exportação web | ~18 min (a oclusão da A, em CPU, é a parte lenta) |
 
-Exemplo, com A e B1 em paralelo:
+Exemplo, com a A na CPU em paralelo com a B na GPU, e as 3 sementes da B (as sementes ≠ 42 vão para `seeds/` e só entram na tabela de média ± desvio):
 
 ```bash
 tmux new -s treino
 OMP_NUM_THREADS=4 python -u -m src.classical.train > reports/results/train_classical.out 2>&1 &
-python -u -m src.deep.train --model simplecnn --head reg > reports/results/train_B1.out 2>&1
+for seed in 42 43 44; do
+  python -u -m src.deep.train --model simplecnn --head reg --seed $seed > reports/results/train_B1_s$seed.out 2>&1
+  python -u -m src.deep.train --model dinov2 --head reg --seed $seed > reports/results/train_B2-reg_s$seed.out 2>&1
+  python -u -m src.deep.train --model dinov2 --head dex --seed $seed > reports/results/train_B2-dex_s$seed.out 2>&1
+done
 wait
-python -u -m src.deep.train --model mobilenet --head reg --threads 12 > reports/results/train_B2-reg.out 2>&1
-python -u -m src.deep.train --model mobilenet --head dex --threads 12 > reports/results/train_B2-dex.out 2>&1
-python -m src.eval.evaluate && python -m src.eval.benchmark
+python -m src.eval.evaluate && python -m src.eval.benchmark && python -m src.eval.explain
+python -m src.web.export        # modelo da demo (§13.7)
 ```
 
 Em outra máquina, o caminho padrão é `make setup && make data` (§13.3). Para pular o download, basta copiar `data/processed/` (metadata + `faces128/` + `features/`, 1,5 GB) e `models/face_detection_yunet_2026may.onnx`. Os treinos e o `evaluate` só usam isso. O `benchmark` mede também a detecção nas imagens originais, então precisa de `data/raw/imdb_crop/` e `data/raw/lagenda/images/`.
+
+### 13.7 Demo local (rede no navegador, clássica em Python; nada sai do computador)
+
+A pasta `demo/` é a interface da demo: minimalista, com Roboto, área para soltar a foto, tema claro/escuro, layout que cabe numa tela sem rolagem e um fundo animado leve em `three.js` (um shader de tela cheia em resolução reduzida, a ~30 quadros/s, cuja cor acompanha a decisão; gradiente em CSS quando não há WebGL). Um seletor escolhe a abordagem: **Rede neural** (melhor B), **Clássica** (melhor A) ou **Comparar** (as duas sobre o mesmo rosto). Para cada uma, mostra a decisão em três saídas, a idade estimada, P(≥ 18) e onde o escore cai entre τ_inf e τ_seg.
+
+- **Detecção, alinhamento e rede neural rodam no navegador**, com `onnxruntime-web` (WebGPU quando o navegador expõe a GPU; WASM na CPU como reserva).
+- **A Solução A roda em Python no próprio computador** (`src/web/server.py`, preso a 127.0.0.1): ela depende do mesmo código do treino (LBP, HOG, Gabor, PCA, SVM), então o navegador manda só o rosto alinhado de 128×128 para o servidor local, que devolve a probabilidade (A6-bin) e a idade (A6-reg). O recorte não é salvo nem registrado. Conferido: o resultado pelo servidor é idêntico ao do `src.predict`.
+- A política de segurança da página (`Content-Security-Policy: connect-src 'self'`) só permite falar com a própria origem, e a página mostra as requisições feitas depois de carregar. Sem o servidor Python (por exemplo, com a pasta servida como site estático), a demo funciona só no modo rede neural.
+
+```bash
+make serve-demo   # http://localhost:8000 (python -m src.web.server); basta isso, tudo já está no repositório
+make web          # só para regerar: npm ci + copia ORT, three e Roboto para demo/vendor/ + exporta o melhor B para demo/models/ e confere a equivalência
+```
+
+- `src/web/export.py` coloca o redimensionamento, a normalização e o softmax **dentro** do grafo ONNX, e confere (1) ONNX vs. PyTorch nos rostos de teste (|Δ idade| médio 0,17 ano) e (2) o pipeline da demo vs. o do treino nas imagens originais (mesma decisão em 99,3%; `src/web/reference.py` replica em NumPy a lógica do `app.js`).
+- A decodificação do YuNet no JavaScript é a mesma do `cv2.FaceDetectorYN` (conferido: mesmos rostos e landmarks). O alinhamento usa mínimos quadrados em vez do LMEDS do OpenCV; a diferença está no item (2) da conferência.
+- Os pesos (`demo/models/`) e as bibliotecas (`demo/vendor/`) estão no git para a demo rodar sem `npm` e sem exportar nada. Derivam de dados de uso só acadêmico (§11).
+- **Limites:** é um protótipo. Um modelo que roda no cliente pode ser extraído ou ter o resultado adulterado; um uso real exigiria atestação e prova de vida.
 
 ---
 
 ## 14. Checklist de implementação
 
-Legenda: [x] feito e executado com os dados reais; [~] código pronto e testado no modo rápido, falta a execução completa; [ ] não feito.
+Legenda: [x] feito e executado com os dados reais; [ ] não feito.
 
 **Etapa 0: ambiente**
-- [x] Criar `.venv`, instalar o PyTorch para CPU e o `requirements.txt`
+- [x] Criar `.venv`, instalar o PyTorch (CPU ou CUDA) e o `requirements.txt`
 - [x] Criar a estrutura de pastas e o `.gitignore`
 - [x] Baixar o `face_detection_yunet_2026may.onnx` para `models/` e testar o `FaceAligner`
 
@@ -1462,26 +1639,33 @@ Legenda: [x] feito e executado com os dados reais; [~] código pronto e testado 
 
 **Etapa 5: Solução A**
 - [x] Extrair e salvar LBP, HOG e Gabor
-- [~] Scaler + PCA no treino; A1–A3 (SVR + SVC) e escolha da característica; A4 (RF) e A5 (k-NN)
-- [~] Predições no formato comum
-- [~] (extra) A6 Gabor
+- [x] Scaler + PCA no treino; A1–A3 (SVR + SVC) e escolha da característica; A4 (RF) e A5 (k-NN)
+- [x] Predições no formato comum
+- [x] (extra) A6 Gabor
 - [ ] (extra) A7 geométricas
 
 **Etapa 6: Solução B**
 - [x] `Dataset` + `DataLoader` com augmentation
-- [~] B1 (CNN do zero), B2-reg e B2-dex (fases 1 e 2)
-- [~] Curvas de treino e predições no formato comum
+- [x] B1 (CNN do zero), B2-reg e B2-dex (fases 1 e 2)
+- [x] Curvas de treino e predições no formato comum
 
 **Etapa 7: comparação**
-- [~] τ_bal e τ_seg na validação; métricas no teste com IC por bootstrap; McNemar
-- [~] MAE por faixa, aceitação por idade, matrizes de confusão, ROC, exemplos
-- [~] Viés por gênero e por fonte; subconjunto frontal
+- [x] τ_bal e τ_seg na validação; métricas no teste com IC por bootstrap; McNemar
+- [x] MAE por faixa, aceitação por idade, matrizes de confusão, ROC, exemplos
+- [x] Viés por gênero e por fonte; subconjunto frontal
 - [ ] (extra) UTKFace
-- [~] Benchmark de tempo e tamanho
+- [x] Benchmark de tempo e tamanho
+
+**Etapa 7b: extras implementados**
+- [x] Decisão em três saídas (τ_inf, τ_seg), tabela e figura (§3.3)
+- [x] Repetições da Solução B com 3 sementes: média ± desvio (§13.6)
+- [x] Mapas de sensibilidade à oclusão do melhor A e do melhor B (`src/eval/explain.py`, §8.4)
+- [x] Demo no navegador com WebGPU, sem enviar a foto (`demo/`, §13.7)
 
 **Etapa 8: relatório e demo**
-- [ ] Discussão (§9) com os números finais, cartão do modelo
-- [~] `predict.py`
+- [x] Números finais em §8.3 e §16
+- [ ] Cartão do modelo; relatório em PDF, pôster e vídeo (com a declaração de uso de IA generativa)
+- [x] `predict.py`
 - [ ] Slides
 
 ---
@@ -1508,7 +1692,8 @@ Legenda: [x] feito e executado com os dados reais; [~] código pronto e testado 
 - Zuiderveld, K. *Contrast Limited Adaptive Histogram Equalization*. Graphics Gems IV, 1994.
 
 **Redes neurais e detecção**
-- Howard, A. et al. *Searching for MobileNetV3*. ICCV, 2019.
+- Oquab, M. et al. *DINOv2: Learning Robust Visual Features without Supervision*. TMLR, 2024.
+- Howard, A. et al. *Searching for MobileNetV3*. ICCV, 2019 (backbone do plano original).
 - Wu, W.; Peng, H.; Yu, S. *YuNet: A Tiny Millisecond-level Face Detector*. Machine Intelligence Research, 2023. Modelo: <https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet>
 - Selvaraju, R. R. et al. *Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization*. ICCV, 2017.
 
@@ -1528,7 +1713,7 @@ Legenda: [x] feito e executado com os dados reais; [~] código pronto e testado 
 
 ## 16. Conclusão: a abordagem clássica deu certo?
 
-> **Resposta preliminar: não.** Ela vem do modo rápido (§13.5) e da literatura. O veredito final depende dos treinos completos (§13.6): depois de rodá-los, copie a tabela e o veredito de `reports/results/resultados.md` para §16.2 e revise esta seção.
+> **Resposta: não.** Com os dados completos, o melhor modelo clássico (A6-bin, LBP + HOG + Gabor → SVC) teve 77,1% de acurácia balanceada e barrou 54,0% dos adultos no ponto de segurança; o critério pedia ≥ 80% e ≤ 30%. Nenhum modelo A atingiu o critério. A melhor rede (B2-dex) passou na primeira condição (84,8%) e chegou perto da segunda (31,3%).
 
 ### 16.1 Critério (fixado antes de olhar o teste)
 
@@ -1541,41 +1726,42 @@ A primeira mede se o modelo separa as classes. A segunda mede se ele é **utiliz
 
 ### 16.2 Resultados
 
-**Treino completo:** *pendente* (preencher com `reports/results/resultados.md`).
+Teste completo (3.548 rostos), veredito automático do `evaluate.py` (tabelas completas em §8.3):
 
-**Modo rápido** (2.000 rostos de treino, 1 combinação de hiperparâmetros, 1 época por fase, 500 rostos de teste; números só indicativos):
-
-| Modelo | AUC | Acur. bal. em τ_bal | Adultos barrados em τ_seg | τ_bal |
+| Modelo | AUC | Acur. bal. em τ_bal (critério ≥ 80%) | Adultos barrados em τ_seg (critério ≤ 30%) | τ_bal |
 |---|---|---|---|---|
-| A3-reg (LBP+HOG → SVR) | 0,766 | 67,2% | 61,2% | 26,8 anos |
-| A6-reg (LBP+HOG+Gabor → SVR), melhor A na validação | 0,749 | 67,2% | 63,9% | 28,4 anos |
-| A4-bin (Random Forest binário) | 0,743 | 69,4% | 67,6% | — |
-| A5-reg (k-NN) | 0,682 | 62,9% | 80,2% | 34,5 anos |
-| B2-reg (MobileNetV3, 1+1 épocas) | 0,815 | 73,7% | 57,0% | 19,8 anos |
-| B2-dex (MobileNetV3, 1+1 épocas), melhor B na validação | 0,827 | 72,9% | 54,5% | — |
+| A3-reg (LBP+HOG → SVR) | 0,824 | 73,4% | 56,2% | 30,9 anos |
+| A6-reg (LBP+HOG+Gabor → SVR) | 0,827 | 74,0% | 54,7% | 29,0 anos |
+| **A6-bin (LBP+HOG+Gabor → SVC), melhor A na validação** | 0,860 | **77,1%** ✗ | **54,0%** ✗ | P = 0,57 |
+| A4-reg (Random Forest) | 0,717 | 64,9% | 72,0% | 31,2 anos |
+| A5-reg (k-NN) | 0,692 | 63,8% | 71,2% | 38,4 anos |
+| B1 (CNN do zero) | 0,914 | 82,9% | 39,7% | 20,2 anos |
+| B2-reg (DINOv2 + regressão) | 0,940 | 85,7% | 32,7% | 19,3 anos |
+| B2-dex (DINOv2 + DEX), melhor B na validação | 0,941 | 84,8% | 31,3% | P = 0,74 |
 
-Nenhum modelo A chegou perto do critério: a acurácia balanceada ficou ~13 p.p. abaixo dos 80%, e para aceitar no máximo 5% dos menores seria preciso barrar 61–80% dos adultos. A MobileNetV3, mesmo com só duas épocas e 2 mil imagens, já teve AUC maior que todos os modelos clássicos. Mas o teste rápido não permite afirmar diferença significativa na decisão: o McNemar entre A6-reg e B2-dex deu p = 1.
+Veredito: **NÃO DEU CERTO** para a Solução A. A diferença para a B é significativa (McNemar, p = 8,6 × 10⁻³²), e se repete nas 3 sementes (§8.3). A ordem esperada na hipótese H1 se confirmou: B2 < B1 < A em MAE (5,1 < 6,2 < 10,2 anos) e a ordem inversa em AUC.
+
+Nenhuma solução fica perfeita perto dos 18 anos: mesmo a B2 barra ~31% dos adultos para aceitar no máximo 5% dos menores, e por isso a forma de uso recomendada é a decisão em três saídas (§3.3), em que a B2 decide sozinha ~73% dos casos com ~4–5% de erro em cada sentido.
+
+*Registro:* no modo rápido (2 mil rostos, 1 época, versão anterior com MobileNetV3), o melhor A tinha 67% de acurácia balanceada e a B, 73%, sem diferença significativa (p = 1). Com os dados completos, a A subiu ~10 p.p. e a B ~12 p.p., e a separação ficou clara.
 
 ### 16.3 Por que a abordagem clássica não deve dar certo
 
 1. **O sinal perto dos 18 anos é fraco, e as características manuais medem outra coisa.** Entre 16 e 20 anos o crânio já parou de crescer e a pele ainda não envelheceu (§3.4). LBP e HOG captam rugas, poros, barba e contorno do rosto, que separam bem crianças de idosos, mas quase não mudam entre 16 e 20. Em fotos "in the wild", a variação de pose, luz, expressão, maquiagem e compressão nessas mesmas características é maior que a variação por idade.
-2. **Regressão à média.** Os τ_bal dos regressores clássicos ficaram entre 27 e 34 anos (o ideal seria ~18). Os modelos comprimem as previsões para o centro: um rosto de 15 anos e um de 22 recebem idades previstas parecidas, por volta de 25–30. As redes (τ_bal ≈ 20 na B2-reg) comprimem bem menos.
+2. **Regressão à média.** Os τ_bal dos regressores clássicos ficaram entre 29 e 38 anos (o ideal seria ~18). Os modelos comprimem as previsões para o centro: um rosto de 15 anos e um de 22 recebem idades previstas parecidas, por volta de 25–30. As redes (τ_bal de 19,3 na B2-reg e 20,2 na B1) comprimem bem menos (`predito_vs_real.png`).
 3. **Perda de informação no PCA.** Com 256 componentes, o PCA guarda só 47,8% da variância do LBP. O resto, muitas vezes micro-textura, é justamente onde estaria a diferença sutil entre um rosto de 17 e um de 19 anos. Sem PCA, porém, o SVM e o k-NN ficam inviáveis (§6.3).
-4. **Ponto de segurança caro.** O critério 2 exige que as distribuições de escore de menores e adultos quase não se sobreponham na cauda. Com AUC ~0,75, a sobreposição é grande, e qualquer limiar que barre 95% dos menores barra também a maioria dos adultos jovens.
+4. **Ponto de segurança caro.** O critério 2 exige que as distribuições de escore de menores e adultos quase não se sobreponham na cauda. Com AUC de 0,69–0,86 nos modelos A, a sobreposição é grande, e qualquer limiar que barre 95% dos menores barra também a maioria dos adultos jovens.
 5. **A literatura aponta na mesma direção.**
    - Ren et al. (2026, `docs/2602.07815v3.pdf`) compararam 34 modelos em 8 bases: a maioria dos modelos especializados **profundos** aceita como adultos de 39% a 100% dos menores no limiar de 18 anos; o melhor deles (MiVOLO) aceita 21,2%. Os métodos com características manuais (AAM, BIF) só aparecem como trabalhos anteriores, já superados.
    - Athar et al. (2026, `docs/2609.05638v1.pdf`) chegam a 0,4% de adultos barrados com 1% de menores aceitos em τ = 18, mas com um transformer (SwinFace) treinado em 1,45 milhão de rostos. Eles também mostram que o alinhamento por similaridade (o mesmo "warp affine" de 5 pontos usado aqui, §5.3) é um dos principais fatores de qualidade (MAE de 3,77 sem alinhamento contra 2,94 com). Ou seja, nosso pré-processamento já segue a prática deles. O que falta à Solução A é a representação aprendida e a escala de dados.
-6. **Limitação dos nossos dados.** O espelho do LAGENDA tem poucos adolescentes (1.016 rostos de 13–17 anos, §4.7). Isso prejudica as duas soluções, mas pesa mais na clássica, que não aproveita conhecimento prévio do ImageNet.
+6. **Limitação dos nossos dados.** O espelho do LAGENDA tem poucos adolescentes (1.016 rostos de 13–17 anos, §4.7). Isso prejudica as duas soluções, mas pesa mais na clássica, que não aproveita conhecimento prévio de um pré-treino.
 
 ### 16.4 Onde a clássica ainda tem valor
 
-- É rápida para treinar (segundos a minutos) e para rodar (~7–20 ms por rosto com SVM), e é auditável: o k-NN mostra os rostos parecidos e o Random Forest mostra quais regiões pesam.
+- É rápida para treinar (30–47 s o re-treino de cada SVM; ~45 min com toda a busca) e roda em 9–16 ms por rosto com SVM, sem GPU, e é auditável: o k-NN mostra os rostos parecidos e o Random Forest mostra quais regiões pesam.
 - Serve como **baseline** e como explicação didática do problema: a comparação com B mostra, com números, o ganho de aprender a representação (§9).
 - Pode ajudar como **primeiro filtro** numa zona de incerteza (§3.3): decidir os casos fáceis (crianças pequenas, idosos) e mandar a faixa de 13–25 anos para um modelo neural ou para verificação de documento. Essa é a mesma lógica de triagem que Athar et al. usam (o modelo não decide sozinho; casos duvidosos vão para revisão humana).
 
-### 16.5 Como fechar esta seção depois do treino completo
+### 16.5 Resumo
 
-1. Rodar §13.6 e abrir `reports/results/resultados.md`.
-2. Substituir "pendente" em §16.2 pela tabela do teste e pelo veredito automático ("DEU CERTO" / "NÃO DEU CERTO").
-3. Conferir as hipóteses: se o melhor A ficar abaixo de 80% de acurácia balanceada ou acima de 30% de adultos barrados em τ_seg, a resposta "não" se confirma pelos motivos de §16.3. Se atingir o critério, reescrever a resposta e discutir em que condições (ex.: subconjunto frontal, §8.4).
-4. Usar `aceitacao_por_idade.png` como figura principal: ela mostra onde cada solução erra em torno dos 18 anos.
+O treino completo confirmou a resposta preliminar pelos motivos de §16.3: a Solução A separa crianças de adultos (AUC 0,86), mas não separa 15 de 22 anos com segurança. A figura principal é `aceitacao_por_idade.png`: as curvas da B (B1, B2) ficam perto de 0% até os 13 anos e sobem de ~20% aos 15 para ~80% aos 25–28, enquanto as da A aceitam 10–45% das crianças e ficam entre 25% e 50% até os 30 anos. Nenhuma tem o degrau ideal nos 18: entre 14 e 17 anos, mesmo a B2 aceita 20–40% em τ_bal, o que motiva o ponto de segurança e a zona inconclusiva. O mapa de oclusão (§8.4) mostra que a rede concentra a atenção no próprio rosto.

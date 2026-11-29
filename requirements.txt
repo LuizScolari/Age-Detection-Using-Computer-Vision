@@ -1,13 +1,20 @@
-# PyTorch (CPU) é instalado à parte, ver README §13.2:
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-numpy
-pandas
-scipy
-opencv-python
-scikit-image
-scikit-learn
-matplotlib
-tqdm
-pyyaml
-joblib
-huggingface_hub
+# Versões fixadas (testadas em Python 3.14.4). PyTorch é instalado à parte pelo `make setup` (README §13.2):
+#   CPU: pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+#   GPU: pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cu132
+numpy==2.5.4
+pandas==3.1.1
+scipy==1.18.1
+opencv-python==5.1.0.95
+scikit-image==0.26.0
+scikit-learn==1.9.1
+matplotlib==3.11.2
+tqdm==4.70.1
+pyyaml==6.0.4
+joblib==1.6.0
+huggingface_hub==2.5.0
+pyarrow==26.0.1
+timm==1.0.31
+# exportação para a demo do navegador (make web)
+onnx==1.23.2
+onnxscript==0.7.2
+onnxruntime==1.32.0

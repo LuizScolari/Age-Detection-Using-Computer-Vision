@@ -42,6 +42,28 @@ def tune_threshold(age, score, grid, max_minors_accepted=None):
     return float(max(grid, key=lambda t: balanced_accuracy_score(y, score >= t)))
 
 
+def tune_lower_threshold(age, score, grid, max_adults_blocked):
+    """Limiar inferior da decisão em três saídas, NA VALIDAÇÃO: o maior τ_inf com no máximo
+    `max_adults_blocked` dos adultos abaixo dele (decididos como "menor")."""
+    adult = score[age >= 18]
+    ok = [t for t in np.sort(grid) if np.mean(adult < t) <= max_adults_blocked]
+    return float(max(ok)) if ok else float(np.min(grid))
+
+
+def three_way_metrics(age, score, lo, hi):
+    """Decisão em três saídas: "maior" se score >= hi; "menor" se score < lo; senão "inconclusivo"
+    (encaminhar para verificação com documento). Taxas em % de cada classe real."""
+    y = age >= 18
+    maior, menor = score >= hi, score < lo
+    inc = ~maior & ~menor
+    dec = ~inc
+    return {"decididos_%": 100 * dec.mean(),
+            "inconclusivos_menores_%": 100 * inc[~y].mean(), "inconclusivos_adultos_%": 100 * inc[y].mean(),
+            "menores_aceitos_%": 100 * maior[~y].mean(),            # erro crítico, entre TODOS os menores
+            "adultos_barrados_%": 100 * menor[y].mean(),
+            "acerto_decididos_%": 100 * np.mean((maior == y)[dec]) if dec.any() else np.nan}
+
+
 def bootstrap_ci(age, pred, metric, n=1000, seed=0):
     """IC de 95% por bootstrap no teste, ex.: metric=lambda a, p: np.abs(p - a).mean()."""
     rng = np.random.default_rng(seed)
