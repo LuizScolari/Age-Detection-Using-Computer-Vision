@@ -4,7 +4,6 @@
 # Pipeline completo. Uso típico:
 #   make setup        # ambiente virtual + dependências (PyTorch só CPU)
 #   make data         # baixa os dados das fontes originais e prepara rostos + características (~30–45 min)
-#   make quick        # testa o pipeline inteiro em poucos minutos (QUICK=1, saídas em reports/quick/)
 #   make train        # treinos completos das Soluções A e B (horas em CPU; rode dentro do tmux)
 #   make eval         # tabelas, figuras e benchmark em reports/
 #   make web          # regera demo/vendor/ (npm) e demo/models/ (exporta o melhor B); make serve-demo abre em localhost
@@ -15,7 +14,7 @@ THREADS ?= 8
 TORCH_INDEX ?= cpu
 
 .PHONY: help setup data download-meta metadata download-images faces features \
-        train train-a train-b eval quick clean-quick web serve-demo
+        train train-a train-b eval web serve-demo
 
 help:
 	@sed -n '1,11p' Makefile
@@ -59,12 +58,6 @@ eval:
 	$(PY) -m src.eval.evaluate
 	$(PY) -m src.eval.benchmark
 	$(PY) -m src.eval.explain
-
-quick:
-	QUICK=1 $(MAKE) train-a train-b eval
-
-clean-quick:
-	rm -rf reports/quick models/quick
 
 web:
 	cd demo && npm ci --no-audit --no-fund

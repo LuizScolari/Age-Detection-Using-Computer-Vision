@@ -22,7 +22,7 @@ from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC, SVR
 
-from src.common.config import load_config, quick_subset, seed_everything
+from src.common.config import load_config, seed_everything
 from src.common.predictions import save_predictions
 
 EXPERIMENTS = {"A1": (["lbp"], "svm"), "A2": (["hog"], "svm"), "A3": (["lbp", "hog"], "svm"),
@@ -45,11 +45,7 @@ def make_model(kind, task, p, g0):
     return cls(n_neighbors=p["k"], weights=p["weights"], n_jobs=-1)
 
 
-def grid(kind, task, quick=False):
-    if quick:                                                  # modo rápido: uma combinação só
-        return ParameterGrid({"svm": {"C": [10], "gamma_x": [1], **({"epsilon": [3]} if task == "reg" else {})},
-                              "rf": {"max_depth": [20], "min_samples_leaf": [5]},
-                              "knn": {"k": [15], "weights": ["distance"]}}[kind])
+def grid(kind, task):
     if kind == "svm":
         g = {"C": [1, 10, 100], "gamma_x": [1 / 3, 1, 3]}
         return ParameterGrid({**g, "epsilon": [1, 3]} if task == "reg" else g)
@@ -75,7 +71,7 @@ class Data:
         ids = pd.read_csv(self.dir / "ids.csv")
         meta = pd.read_csv(cfg["paths"]["metadata"]).set_index("face_id").loc[ids.face_id].reset_index()
         self.meta = meta
-        self.idx = quick_subset({s: np.flatnonzero(meta.split.values == s) for s in ["train", "val", "test"]}, cfg)
+        self.idx = {s: np.flatnonzero(meta.split.values == s) for s in ["train", "val", "test"]}
         self.age = {s: meta.age.values[i].astype(np.float32) for s, i in self.idx.items()}
         self.adult = {s: (a >= 18).astype(int) for s, a in self.age.items()}
         self._pca = {}
@@ -109,7 +105,7 @@ def run(exp, feats, kind, data, cfg, search_n, log_rows):
         for n_comp in cfg["classical"]["pca"]:
             Z, sc, pca = data.reduced(feats, n_comp)
             g0 = 1.0 / (n_comp * Z["train"].var())                # igual ao gamma="scale" do scikit-learn
-            for p in grid(kind, task, cfg["quick"]):
+            for p in grid(kind, task):
                 t = time.perf_counter()
                 m = make_model(kind, task, p, g0).fit(Z["train"][sub], y["train"][sub])
                 fit_s = time.perf_counter() - t

@@ -117,7 +117,7 @@ No Windows (PowerShell), troque `.venv/bin/` por `.venv\Scripts\` (ex.: `.venv\S
 
 ### 0.7 Reproduzir tudo do zero (opcional)
 
-Só é necessário para refazer os experimentos: baixa ~7 GB das fontes originais e treina tudo de novo (~1h36 com GPU). O passo a passo completo está em §13.3–§13.6; em resumo, `make data && make train && make eval && make web`. Os resultados sobrescrevem `models/`, `reports/` e `demo/models/`; o `make web` também recopia `demo/vendor/` a partir do `npm`.
+Só é necessário para refazer os experimentos: baixa ~7 GB das fontes originais e treina tudo de novo (~1h36 com GPU). O passo a passo completo está em §13.3–§13.5; em resumo, `make data && make train && make eval && make web`. Os resultados sobrescrevem `models/`, `reports/` e `demo/models/`; o `make web` também recopia `demo/vendor/` a partir do `npm`.
 
 ---
 
@@ -1453,9 +1453,9 @@ Mapeamento das etapas do projeto na tabela de técnicas da disciplina (domínio 
 ```
 Age-Detection-Using-Computer-Vision/
 ├── README.md
-├── Makefile                      # make setup | data | quick | train | eval
+├── Makefile                      # make setup | data | train | eval
 ├── requirements.txt
-├── .gitignore                    # data/, models/seeds/, docs/*.pdf, reports/quick/, figuras com rostos, .venv/, demo/node_modules/
+├── .gitignore                    # data/, models/seeds/, docs/*.pdf, figuras com rostos, .venv/, demo/node_modules/
 ├── configs/
 │   ├── default.yaml              # fontes dos dados, caminhos, cotas, tamanhos, hiperparâmetros, sementes
 │   └── imdb_crop_index.csv.gz    # offsets dos rostos amostrados dentro do imdb_crop.tar
@@ -1521,8 +1521,7 @@ make setup                     # alternativa só CPU (~200 MB em vez de vários 
 git clone <repositório> && cd Age-Detection-Using-Computer-Vision
 make setup
 make data       # ~30–45 min, ~7 GB de download, ~8 GB de disco
-make quick      # opcional: confere que tudo roda (~5 min)
-make train      # ~45 min (A, CPU) em paralelo com ~26 min (B, GPU) (§13.6); rode dentro do tmux
+make train      # ~45 min (A, CPU) em paralelo com ~26 min (B, GPU) (§13.5); rode dentro do tmux
 make eval       # tabelas e figuras em reports/
 ```
 
@@ -1577,23 +1576,7 @@ python -m src.predict caminho/da/foto.jpg                       # demo (melhor A
 
 - **Versionamento:** código, configurações, `splits.csv` (`face_id`, `split`), predições, métricas, figuras sem rostos individuais e os **modelos finais** (`models/`, `demo/models/`, `demo/vendor/`), para que ninguém precise retreinar (§0). Nada de imagens do dataset nem de características (`.npy`) no git.
 
-### 13.5 Modo rápido (teste do pipeline)
-
-Com `QUICK=1`, os treinos usam 2.000 rostos de treino, 500 de validação e 500 de teste, uma única combinação de hiperparâmetros, PCA de 64 componentes e 1 época por fase. As saídas vão para `reports/quick/` e `models/quick/` e não sobrescrevem os resultados completos. Serve só para verificar que tudo roda; **os números não têm valor como resultado**.
-
-```bash
-export QUICK=1
-python -m src.classical.train
-python -m src.deep.train --model simplecnn --head reg
-python -m src.deep.train --model dinov2 --head reg
-python -m src.deep.train --model dinov2 --head dex
-python -m src.eval.evaluate && python -m src.eval.benchmark
-unset QUICK
-```
-
-Tempo medido (versão anterior, em CPU): ~3 min de treino para os 15 modelos, mais ~2 min de avaliação.
-
-### 13.6 Treinos completos
+### 13.5 Treinos completos
 
 Rodam numa sessão que não caia (`tmux`, `screen` ou `nohup`). Tempos medidos (Ryzen 7 6800H + RTX 3060 Laptop):
 
@@ -1616,12 +1599,12 @@ for seed in 42 43 44; do
 done
 wait
 python -m src.eval.evaluate && python -m src.eval.benchmark && python -m src.eval.explain
-python -m src.web.export        # modelo da demo (§13.7)
+python -m src.web.export        # modelo da demo (§13.6)
 ```
 
 Em outra máquina, o caminho padrão é `make setup && make data` (§13.3). Para pular o download, basta copiar `data/processed/` (metadata + `faces128/` + `features/`, 1,5 GB) e `models/face_detection_yunet_2026may.onnx`. Os treinos e o `evaluate` só usam isso. O `benchmark` mede também a detecção nas imagens originais, então precisa de `data/raw/imdb_crop/` e `data/raw/lagenda/images/`.
 
-### 13.7 Demo local (rede no navegador, clássica em Python; nada sai do computador)
+### 13.6 Demo local (rede no navegador, clássica em Python; nada sai do computador)
 
 A pasta `demo/` é a interface da demo: minimalista, com Roboto, área para soltar a foto, tema claro/escuro, layout que cabe numa tela sem rolagem e um fundo animado leve em `three.js` (um shader de tela cheia em resolução reduzida, a ~30 quadros/s, cuja cor acompanha a decisão; gradiente em CSS quando não há WebGL). Um seletor escolhe a abordagem: **Rede neural** (melhor B), **Clássica** (melhor A) ou **Comparar** (as duas sobre o mesmo rosto). Para cada uma, mostra a decisão em três saídas, a idade estimada, P(≥ 18) e onde o escore cai entre τ_inf e τ_seg.
 
@@ -1690,9 +1673,9 @@ Legenda: [x] feito e executado com os dados reais; [ ] não feito.
 
 **Etapa 7b: extras implementados**
 - [x] Decisão em três saídas (τ_inf, τ_seg), tabela e figura (§3.3)
-- [x] Repetições da Solução B com 3 sementes: média ± desvio (§13.6)
+- [x] Repetições da Solução B com 3 sementes: média ± desvio (§13.5)
 - [x] Mapas de sensibilidade à oclusão do melhor A e do melhor B (`src/eval/explain.py`, §8.4)
-- [x] Demo no navegador com WebGPU, sem enviar a foto (`demo/`, §13.7)
+- [x] Demo no navegador com WebGPU, sem enviar a foto (`demo/`, §13.6)
 
 **Etapa 8: relatório e demo**
 - [x] Números finais em §8.3 e §16
@@ -1774,8 +1757,6 @@ Teste completo (3.548 rostos), veredito automático do `evaluate.py` (tabelas co
 Veredito: **NÃO DEU CERTO** para a Solução A. A diferença para a B é significativa (McNemar, p = 8,6 × 10⁻³²), e se repete nas 3 sementes (§8.3). A ordem esperada na hipótese H1 se confirmou: B2 < B1 < A em MAE (5,1 < 6,2 < 10,2 anos) e a ordem inversa em AUC.
 
 Nenhuma solução fica perfeita perto dos 18 anos: mesmo a B2 barra ~31% dos adultos para aceitar no máximo 5% dos menores, e por isso a forma de uso recomendada é a decisão em três saídas (§3.3), em que a B2 decide sozinha ~73% dos casos com ~4–5% de erro em cada sentido.
-
-*Registro:* no modo rápido (2 mil rostos, 1 época, versão anterior com MobileNetV3), o melhor A tinha 67% de acurácia balanceada e a B, 73%, sem diferença significativa (p = 1). Com os dados completos, a A subiu ~10 p.p. e a B ~12 p.p., e a separação ficou clara.
 
 ### 16.3 Por que a abordagem clássica não deve dar certo
 

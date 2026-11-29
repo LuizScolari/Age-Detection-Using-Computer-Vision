@@ -18,7 +18,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from src.common.config import load_config, quick_subset, seed_everything
+from src.common.config import load_config, seed_everything
 from src.common.predictions import save_predictions
 from src.deep.dataset import FaceDataset, load_faces, make_transforms
 from src.deep.models import (DinoV2Age, SimpleCNN, dex_loss, dex_predict, freeze_backbone,
@@ -127,9 +127,7 @@ def main():
     images = load_faces(meta.face_path)
     print(f"{len(meta)} rostos carregados em {time.time() - t:.0f} s")
     train_tf, eval_tf = make_transforms(input_size(name, cfg))
-    idx = quick_subset({s: np.flatnonzero(meta.split.values == s) for s in ["train", "val", "test"]}, cfg)
-    if cfg["quick"]:                                                # modo rápido: 1 época por fase
-        args.epochs = 1
+    idx = {s: np.flatnonzero(meta.split.values == s) for s in ["train", "val", "test"]}
     ds = {s: FaceDataset(images[i], meta.age.values[i], train_tf if s == "train" else eval_tf) for s, i in idx.items()}
     kw = dict(batch_size=d["batch"], num_workers=d["num_workers"], persistent_workers=True,
               pin_memory=dev.type == "cuda",
@@ -158,7 +156,7 @@ def main():
         model.to(dev)
         freeze_backbone(model, 0)                                  # fase 1: só a cabeça
         best1 = fit(model, train_dl, val_dl, loss_fn, [{"params": model.classifier.parameters(), "lr": d["lr_head"]}],
-                    max_epochs=1 if cfg["quick"] else 3, ckpt=ckpt, log_csv=log_csv, phase="1", patience=99,
+                    max_epochs=3, ckpt=ckpt, log_csv=log_csv, phase="1", patience=99,
                     device=dev)
         freeze_backbone(model, n_blocks)                           # fase 2: últimos blocos + cabeça
         fit(model, train_dl, val_dl, loss_fn,
