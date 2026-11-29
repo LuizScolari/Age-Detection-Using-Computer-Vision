@@ -1,4 +1,4 @@
-# Versões fixadas (testadas em Python 3.14.4). PyTorch é instalado à parte pelo `make setup` (README §13.2):
+# Versões fixadas (testadas em Python 3.14.4). PyTorch é instalado à parte pelo `make setup`:
 #   CPU: pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
 #   GPU: pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cu132
 numpy==2.5.4

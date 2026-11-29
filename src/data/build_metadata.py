@@ -1,4 +1,4 @@
-"""Etapa 2a: CSV unificado (IMDB-clean + LAGENDA) com os filtros do README §4.3–4.4.
+"""Etapa 2a: CSV unificado (IMDB-clean + LAGENDA), já filtrado.
 
 IMDB-clean: mantém só os rostos cuja caixa coincide (IoU >= imdb_min_iou) com a face_location
 do IMDB-WIKI, garantindo que o recorte do imdb_crop é da pessoa rotulada.

@@ -1,4 +1,4 @@
-# Só usar (modelos já estão no repositório, README §0):
+# Só usar (modelos já estão no repositório):
 #   make setup && make serve-demo   # http://localhost:8000
 #
 # Pipeline completo. Uso típico:
@@ -64,7 +64,7 @@ web:
 	mkdir -p demo/vendor && cp demo/node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs demo/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.* demo/vendor/
 	cp demo/node_modules/@fontsource/roboto/files/roboto-latin-300-normal.woff2 demo/node_modules/@fontsource/roboto/files/roboto-latin-400-normal.woff2 demo/node_modules/@fontsource/roboto/files/roboto-latin-500-normal.woff2 demo/node_modules/three/build/three.module.js demo/node_modules/three/build/three.core.js demo/vendor/
 	$(PY) -m src.web.export --model B2-dex              # versão "original" da demo (32 bits)
-	$(PY) -m src.web.export --model B2-dex-aj --int8    # versão "ajustado": pesos ajustados pelo Claude Opus, 8 bits (README §7.9)
+	$(PY) -m src.web.export --model B2-dex-aj --int8    # versão "ajustado": pesos ajustados pelo Claude Opus, 8 bits
 
 serve-demo:
 	$(PY) -m src.web.server --port 8000      # serve demo/ + Solução A (clássica) local; a B roda no navegador

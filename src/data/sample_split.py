@@ -1,4 +1,4 @@
-"""Etapa 2b: amostragem com cotas por (fonte, ano de idade) e divisão 5:1:1 por identidade/imagem (§4.4–4.5)."""
+"""Etapa 2b: amostragem com cotas por (fonte, ano de idade) e divisão 5:1:1 por identidade/imagem."""
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold

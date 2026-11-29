@@ -1,4 +1,4 @@
-"""Etapa 7: predictions/*.csv -> métricas de teste, tabelas e figuras (§8).
+"""Etapa 7: predictions/*.csv -> métricas de teste, tabelas e figuras.
 
 Protocolo: τ_bal (máx. acurácia balanceada) e τ_seg (≤ 5% de menores aceitos) escolhidos SÓ na validação;
 teste avaliado uma vez, com IC de 95% por bootstrap. Escore da decisão: P(≥18) quando existe
@@ -72,7 +72,7 @@ def evaluate_model(name, df, max_minors, max_adults=0.05):
     tau_bal = tune_threshold(av, sv, grid) if name != "baseline" else 0.5
     tau_seg = tune_threshold(av, sv, grid, max_minors) if name != "baseline" else 0.5
     row = {"model": name, "score": col, "tau_bal": tau_bal, "tau_seg": tau_seg}
-    # Decisão em três saídas (§3.3): "maior" acima de τ_seg (≤ 5% de menores aceitos na validação), "menor" abaixo
+    # Decisão em três saídas: "maior" acima de τ_seg (≤ 5% de menores aceitos na validação), "menor" abaixo
     # de τ_inf (≤ 5% de adultos barrados na validação) e "inconclusivo" entre os dois (vai para documento)
     tau_inf = min(tune_lower_threshold(av, sv, grid, max_adults), tau_seg) if name != "baseline" else 0.5
     row["tau_inf"] = tau_inf
@@ -164,7 +164,7 @@ def fig_pred_vs_true(preds, models, out):
 
 
 def fig_acceptance(preds, results, models, out):
-    """O gráfico mais importante (§8.4): % classificados como maiores em cada idade real, em τ_bal."""
+    """O gráfico mais importante: % classificados como maiores em cada idade real, em τ_bal."""
     fig, ax = plt.subplots(figsize=(9, 4.5))
     for m in models:
         r = results.loc[m]
@@ -273,7 +273,7 @@ def fig_curves(cfg, out):
 
 
 def fig_examples(preds, results, model, out, n=6):
-    """Piores erros (menores aceitos, adultos barrados) e acertos. Não versionado (rostos; README §11)."""
+    """Piores erros (menores aceitos, adultos barrados) e acertos. Não versionado (contém rostos)."""
     r = results.loc[model]
     te = preds[model][preds[model].split == "test"].copy()
     te["dec"] = te[r.score] >= r.tau_bal
@@ -366,7 +366,7 @@ def main():
     results = pd.DataFrame([evaluate_model(n, d, max_minors, max_adults) for n, d in preds.items()]).set_index("model")
     results.drop(columns=["MAE_ci", "bal_acc_ci"]).round(4).to_csv(out_res / "test_metrics.csv")
 
-    # Tabela de qualidade (§8.3)
+    # Tabela de qualidade
     order = ["baseline"] + sorted(m for m in results.index if m.startswith("A")) + \
         sorted(m for m in results.index if m.startswith("B"))
     lines = ["| Modelo | Escore | MAE ↓ [IC 95%] | RMSE ↓ | CS(5) ↑ | AUC ↑ | Acur. bal. em τ_bal ↑ [IC 95%] | "

@@ -1,8 +1,8 @@
-"""Exporta o melhor modelo da Solução B para a demo do navegador (demo/, README §13.7) e confere a equivalência.
+"""Exporta o melhor modelo da Solução B para a demo do navegador (demo/) e confere a equivalência.
 
     python -m src.web.export --model B2-dex                     # versão "original" da demo (32 bits)
     python -m src.web.export --model B2-dex-aj --int8           # versão "ajustado": pesos ajustados pelo Claude Opus
-                                                                # sem retreino, em 8 bits (README §7.9)
+                                                                # sem retreino, em 8 bits
     python -m src.web.export --model B2-reg --variant regressao # qualquer outro B, como uma versão a mais
 
 Gera em demo/models/ (versionado, para a demo rodar sem exportar nada):

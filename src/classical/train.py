@@ -1,11 +1,11 @@
-"""Etapa 5b: Solução A (§6). Para cada experimento: StandardScaler + PCA (ajustados no treino),
+"""Etapa 5b: Solução A. Para cada experimento: StandardScaler + PCA (ajustados no treino),
 busca de hiperparâmetros na validação fixa, re-treino da melhor combinação no treino completo
 e predições de validação + teste no formato comum.
 
     python -m src.classical.train                 # A1..A6 em ordem
     python -m src.classical.train --exp A4 A5     # só alguns
 
-Cada experimento gera duas versões (§6.6): regressão da idade (<ID>-reg) e binário direto (<ID>-bin).
+Cada experimento gera duas versões: regressão da idade (<ID>-reg) e binário direto (<ID>-bin).
 A4, A5 e A6 usam a melhor característica de A1–A3 (menor MAE de validação da regressão).
 """
 import argparse

@@ -1,4 +1,4 @@
-"""Custo (§8.1/§8.3): CPU, batch 1, 200 imagens do teste após 10 de aquecimento, mediana em ms.
+"""Custo: CPU, batch 1, 200 imagens do teste após 10 de aquecimento, mediana em ms.
 Separado em detecção + alinhamento (imagem original) e características + modelo (rosto alinhado)."""
 import time
 

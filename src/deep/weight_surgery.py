@@ -1,4 +1,4 @@
-"""Ajustes do Claude Opus nos pesos do B2-dex, SEM retreinar (README §7.9): operações diretas no espaço de pesos,
+"""Ajustes do Claude Opus nos pesos do B2-dex, SEM retreinar: operações diretas no espaço de pesos,
 escolhidas só na validação. Proposto, escrito e executado pelo Claude Opus 5.5 (IA da Anthropic, via Claude Code),
 a pedido do grupo; entra na declaração de uso de IA generativa do trabalho.
 
@@ -12,7 +12,7 @@ a pedido do grupo; entra na declaração de uso de IA generativa do trabalho.
    É uma mudança exata dos pesos, sem camada nova.
 Critério na validação: maior AUC de P(≥18) (não depende de limiar); empate -> menor MAE. O teste roda uma vez no fim.
 Saídas: models/B2-dex-aj.pt, reports/results/ajuste_pesos.csv (todas as variantes, validação e teste)
-e reports/predictions/ajuste/B2-dex-aj.csv (formato comum, §13.4).
+e reports/predictions/ajuste/B2-dex-aj.csv (formato comum).
 """
 import copy
 

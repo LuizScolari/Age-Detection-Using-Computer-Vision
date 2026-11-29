@@ -3,7 +3,7 @@
     python -m src.predict caminho/da/foto.jpg                  # melhor A e melhor B
     python -m src.predict foto.jpg --model B2-dex --seguro     # usa τ_seg (≤ 5% de menores aceitos)
 
-A imagem é processada só em memória e não é salva (README §11).
+A imagem é processada só em memória e não é salva.
 """
 import argparse
 

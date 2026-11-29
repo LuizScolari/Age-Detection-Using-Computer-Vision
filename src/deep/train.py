@@ -1,4 +1,4 @@
-"""Etapa 6: Solução B (§7).
+"""Etapa 6: Solução B.
 
     python -m src.deep.train --model simplecnn --head reg     # B1: CNN do zero, L1, até 30 épocas
     python -m src.deep.train --model dinov2 --head reg        # B2-reg: fase 1 (cabeça) + fase 2 (6 blocos)

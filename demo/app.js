@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const ARCFACE = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
 let cfg, yunet, backend, template, classical = null, requestsAtReady = 0;
 // Rede neural em duas versões (demo/models/config.json): "original" (B2-dex como saiu do treino, 32 bits) e
-// "ajustado" (pesos ajustados pelo Claude Opus sem retreino e guardados em 8 bits, README §7.9).
+// "ajustado" (pesos ajustados pelo Claude Opus sem retreino e guardados em 8 bits).
 // A versão escolhida é carregada sob demanda e fica em memória.
 const ageModels = {};
 let variant = null;
@@ -75,7 +75,7 @@ async function init() {
     setMode("B");
   } catch (e) {
     $("status").classList.remove("loading");
-    $("status").textContent = `Erro ao carregar: ${e.message}. Rode "make web" e "make serve-demo" (README §13.7).`;
+    $("status").textContent = `Erro ao carregar: ${e.message}. Rode "make web" e "make serve-demo".`;
   }
 }
 

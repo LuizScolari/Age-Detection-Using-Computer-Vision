@@ -1,4 +1,4 @@
-"""Explicabilidade (§8.4): mapas de sensibilidade à oclusão do melhor modelo A e do melhor modelo B.
+"""Explicabilidade: mapas de sensibilidade à oclusão do melhor modelo A e do melhor modelo B.
 
 Para cada rosto alinhado do teste, um quadrado cinza percorre a imagem e mede-se quanto o escore da decisão
 muda (idade prevista ou P(≥18)). A média sobre muitos rostos mostra QUAIS REGIÕES do rosto cada solução usa.

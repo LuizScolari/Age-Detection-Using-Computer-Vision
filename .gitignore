@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 /data/
-# pesos treinados ficam no repositório (README §13.0); só as sementes extras (342 MB) ficam fora
+# pesos treinados ficam no repositório; só as sementes extras (342 MB) ficam fora
 /models/seeds/
 *.npy
 *.npz
@@ -12,7 +12,7 @@ docs/*.pdf
 # saídas de execução
 reports/results/*.out
 reports/results/*.done
-# figuras com rostos (podem ser de menores): não versionar (README §11)
+# figuras com rostos (podem ser de menores): não versionar
 reports/figures/exemplos*
 reports/figures/mosaico*
 # anotações individuais

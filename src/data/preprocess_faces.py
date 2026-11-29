@@ -1,4 +1,4 @@
-"""Etapa 3: detecção (YuNet) + alinhamento por 5 landmarks + recorte 128x128 (§5).
+"""Etapa 3: detecção (YuNet) + alinhamento por 5 landmarks + recorte 128x128.
 
 Retomável: só processa linhas com status vazio ou 'missing' (imagem original ainda não baixada).
 Status final por rosto: ok | no_face (descarte) | missing.
@@ -54,7 +54,7 @@ def process(job):
 
 
 def mosaic(meta, cfg, n=100, seed=0):
-    """Controle de qualidade (§5.6): 100 rostos alinhados aleatórios por fonte."""
+    """Controle de qualidade: 100 rostos alinhados aleatórios por fonte."""
     for source, g in meta[meta.status == "ok"].groupby("source"):
         g = g.sample(min(n, len(g)), random_state=seed)
         side = int(np.ceil(np.sqrt(len(g))))

@@ -5,7 +5,7 @@ COLS = ["face_id", "split", "source", "gender", "age_true", "age_pred", "p_adult
 
 
 def save_predictions(meta, model, out_dir, age_pred=None, p_adult=None):
-    """Formato único (§13.4): uma linha por rosto de validação/teste. `meta` alinhado com as predições."""
+    """Formato único: uma linha por rosto de validação/teste. `meta` alinhado com as predições."""
     n = len(meta)
     df = pd.DataFrame({
         "face_id": meta.face_id.values, "split": meta.split.values, "source": meta.source.values,

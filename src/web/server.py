@@ -1,4 +1,4 @@
-"""Servidor local da demo (README §13.7): serve demo/ e roda a Solução A (clássica) em Python.
+"""Servidor local da demo: serve demo/ e roda a Solução A (clássica) em Python.
 
     python -m src.web.server            # http://localhost:8000
     python -m src.web.server --port 8080
