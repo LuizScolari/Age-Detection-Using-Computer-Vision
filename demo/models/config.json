@@ -1,0 +1,14 @@
+{
+  "model": "B2-dex",
+  "description": "DINOv2 ViT-S/14 + DEX",
+  "score": "p_adult",
+  "tau_inf": 0.4495,
+  "tau_seg": 0.883,
+  "tau_bal": 0.7418,
+  "model_mb": 88.451795,
+  "face": {
+    "size": 128,
+    "template_scale": 0.75,
+    "template_shift_y": -0.05
+  }
+}
