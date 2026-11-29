@@ -5,6 +5,7 @@
   "tau_inf": 0.4495,
   "tau_seg": 0.883,
   "tau_bal": 0.7418,
+  "mae": 5.12,
   "model_mb": 88.451795,
   "face": {
     "size": 128,

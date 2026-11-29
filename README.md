@@ -1436,7 +1436,7 @@ Age-Detection-Using-Computer-Vision/
 │       ├── faces128/             # rostos alinhados (JPEG)
 │       └── features/             # características clássicas (.npy) e PCA
 ├── models/                       # VERSIONADO: YuNet .onnx, checkpoints .pt (B), modelos .joblib (A) (§0.1)
-├── demo/                         # VERSIONADO: index.html, app.js, bg.js, style.css, models/ (ONNX), vendor/ (ORT, three, Roboto)
+├── demo/                         # VERSIONADO: index.html, app.js, bg.js, theme.js, style.css, models/ (ONNX), vendor/ (ORT, three, Roboto)
 ├── src/
 │   ├── common/
 │   │   ├── config.py

@@ -58,15 +58,15 @@ function setup() {
         vec2 c1 = vec2(0.62 * uAspect + 0.22 * sin(t * 1.3), 0.42 + 0.18 * cos(t * 1.1));
         vec2 c2 = vec2(-0.6 * uAspect + 0.25 * cos(t * 0.9), -0.55 + 0.2 * sin(t * 1.4));
         vec2 c3 = vec2(0.35 * uAspect * sin(t * 0.7), -0.1 + 0.3 * cos(t * 0.6));
-        float m1 = smoothstep(1.0, 0.0, length(p - c1 + r * 0.6));
-        float m2 = smoothstep(1.1, 0.0, length(p - c2 - r * 0.5));
-        float m3 = smoothstep(0.8, 0.0, length(p - c3 + q * 0.7));
+        float m1 = smoothstep(0.75, 0.0, length(p - c1 + r * 0.6));
+        float m2 = smoothstep(0.85, 0.0, length(p - c2 - r * 0.5));
+        float m3 = smoothstep(0.55, 0.0, length(p - c3 + q * 0.7));
         float shape = clamp((m1 + 0.85 * m2 + 0.55 * m3) * (0.5 + 1.0 * n), 0.0, 1.0);
         // a cor da decisão domina; o tom neutro varia um pouco com o fluxo para dar profundidade
         vec3 cool = mix(vec3(0.70, 0.78, 0.88), vec3(0.20, 0.25, 0.34), uDark);
         vec3 base = mix(mix(uBase, uBase * 1.18 + 0.04, r.x), cool, 0.45 * smoothstep(0.35, 0.75, r.y));
-        vec3 col = mix(base, uMood, uMoodAmt * (0.75 + 0.25 * n));
-        float alpha = shape * mix(0.5, 0.6, uDark) * mix(0.8, 1.0, uMoodAmt);
+        vec3 col = mix(base, uMood, uMoodAmt * (0.6 + 0.2 * n));
+        float alpha = shape * mix(0.34, 0.42, uDark) * mix(0.85, 1.0, uMoodAmt);
         alpha += (hash(gl_FragCoord.xy + uTime) - 0.5) * 0.015;        // grão leve contra faixas
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
       }`,
@@ -75,7 +75,7 @@ function setup() {
   const target = new THREE.Color();
   let moodTarget = 0;
   function readTheme() {
-    uniforms.uDark.value = window.matchMedia("(prefers-color-scheme: dark)").matches ? 1 : 0;
+    uniforms.uDark.value = document.documentElement.dataset.theme === "dark" ? 1 : 0;
     uniforms.uBase.value.set(cssColor(document.documentElement, "--aura") || "#c9c6bd");
     const mood = document.body.dataset.mood;
     if (mood) target.set(cssColor(document.body, "--mood"));
@@ -91,7 +91,7 @@ function setup() {
     if (still.matches) render();
   }
   window.addEventListener("resize", resize);
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readTheme(); if (still.matches) render(); });
+  window.addEventListener("theme:change", () => { readTheme(); if (still.matches) render(); });   // botão de tema ou mudança no sistema
   window.addEventListener("age:result", () => { requestAnimationFrame(() => { readTheme(); if (still.matches) { uniforms.uMood.value.copy(target); uniforms.uMoodAmt.value = moodTarget; render(); } }); });
 
   const render = () => renderer.render(scene, camera);

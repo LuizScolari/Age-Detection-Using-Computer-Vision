@@ -12,6 +12,7 @@ const ARCFACE = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41
 let cfg, yunet, ageModel, backend, template, classical = null, requestsAtReady = 0;
 let mode = "B", lastFace = null;
 const fmt1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmt0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const fmt2 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // ------------------------------------------------------------------ carregamento
@@ -151,7 +152,7 @@ async function runNeural(face) {                                         // RGB,
   const t = performance.now();
   const out = await ageModel.run({ face: new ort.Tensor("float32", rgbPlanes(face), [1, 3, face.height, face.width]) });
   return { age: out.age.data[0], p: out.p_adult.data[0], ms: performance.now() - t,
-           name: `Rede neural · ${cfg.model}`, detail: cfg.description, score: cfg.score, tau_inf: cfg.tau_inf, tau_seg: cfg.tau_seg };
+           name: `Rede neural · ${cfg.model}`, detail: cfg.description, mae: cfg.mae, score: cfg.score, tau_inf: cfg.tau_inf, tau_seg: cfg.tau_seg };
 }
 
 async function runClassical(face) {                                      // recorte RGB 128x128 -> servidor local
@@ -162,7 +163,7 @@ async function runClassical(face) {                                      // reco
   if (!r.ok) throw new Error((await r.json()).error || r.statusText);
   const o = await r.json();
   return { age: o.age, p: o.p_adult, ms: performance.now() - t,
-           name: `Clássica · ${classical.model}`, detail: classical.description, score: classical.score,
+           name: `Clássica · ${classical.model}`, detail: classical.description, mae: classical.mae, score: classical.score,
            tau_inf: classical.tau_inf, tau_seg: classical.tau_seg };
 }
 
@@ -203,10 +204,18 @@ function card(r, i = 0, live = false) {
   }
   const [cls, label] = decide(r);
   el.classList.add(cls);
-  el.querySelector(".result-model").textContent = cls === "inconclusivo" ? `${r.name} · pedir documento` : r.name;
+  el.querySelector(".result-model").textContent = [r.name, r.frames ? `mediana de ${r.frames} quadros` : null,
+    cls === "inconclusivo" ? "pedir documento" : null].filter(Boolean).join(" · ");
   el.querySelector(".result-model").title = r.detail;
   el.querySelector(".result-label").textContent = label;
-  if (r.age == null) el.querySelector(".r-age").textContent = "—"; else countUp(el.querySelector(".r-age"), r.age, fmt1, " anos", live);
+  if (r.age == null) { el.querySelector(".result-age").hidden = true; el.querySelector(".r-range").textContent = "—"; }
+  else {
+    countUp(el.querySelector(".r-age"), Math.round(r.age), fmt0, "", live);
+    // faixa provável: idade ± erro médio do modelo no teste (MAE), nunca abaixo de 0
+    const m = r.mae ?? 0;
+    el.querySelector(".r-range").textContent = m ? `${Math.max(0, Math.round(r.age - m))} a ${Math.round(r.age + m)} anos` : "—";
+    el.querySelector(".r-range").title = m ? `idade estimada ± ${fmt1.format(m)} anos (erro médio do modelo no teste)` : "";
+  }
   if (r.p == null || !Number.isFinite(r.p)) el.querySelector(".r-p").textContent = "—"; else countUp(el.querySelector(".r-p"), r.p, fmt2, "", live);
   el.querySelector(".r-ms").textContent = `${Math.round(r.ms)} ms`;
   const [lo, hi] = r.score === "p_adult" ? [0, 1] : [0, 60];
@@ -228,11 +237,20 @@ function card(r, i = 0, live = false) {
   return el;
 }
 
-async function evaluate(face, live = false) {
+function runAll(face) {
   const jobs = [];
   if (mode.includes("B")) jobs.push(runNeural(face));
   if (mode.includes("A")) jobs.push(runClassical(face).catch((e) => ({ name: "Clássica", error: e.message })));
-  const rs = await Promise.all(jobs);
+  return Promise.all(jobs);
+}
+
+async function evaluate(face, live = false) {
+  const rs = await runAll(face);
+  render(rs, live);
+  return rs;
+}
+
+function render(rs, live = false) {
   $("results").classList.toggle("live", live);
   $("results").replaceChildren(...rs.map((r, i) => card(r, i, live)));
   const first = rs.find((r) => r && !r.error);
@@ -262,7 +280,7 @@ function drawOverlay(ctx, det, k, w, t) {                                 // t: 
   ctx.globalAlpha = 1;
 }
 
-async function analyze(source, w, h, live = false) {
+async function analyze(source, w, h, live = false) {      // devolve os resultados, ou null sem rosto
   const view = $("view"), ctx = view.getContext("2d"), drop = $("drop");
   const k = Math.min(4, 960 / Math.max(w, h));                         // amplia fotos pequenas para caber no quadro
   view.width = Math.round(w * k); view.height = Math.round(h * k);
@@ -273,7 +291,7 @@ async function analyze(source, w, h, live = false) {
     window.dispatchEvent(new CustomEvent("age:scan"));
   }
   const det = await detect(source, w, h);
-  if (!det) { lastFace = null; $("results").replaceChildren(card(null)); window.dispatchEvent(new CustomEvent("age:result", { detail: { cls: null, live } })); return; }
+  if (!det) { lastFace = null; $("results").replaceChildren(card(null)); window.dispatchEvent(new CustomEvent("age:result", { detail: { cls: null, live } })); return null; }
   if (live || !motion()) drawOverlay(ctx, det, k, view.width, 1);
   else {
     const t0 = performance.now();
@@ -289,7 +307,7 @@ async function analyze(source, w, h, live = false) {
   $("face").getContext("2d").putImageData(face, 0, 0);
   $("face-fig").hidden = false;
   lastFace = face;
-  await evaluate(face, live);
+  return { face, rs: await evaluate(face, live) };
 }
 
 // ------------------------------------------------------------------ entradas
@@ -305,12 +323,16 @@ function setMode(m) {
   const ind = document.querySelector(".seg-indicator");
   if (ind) ind.style.transform = `translateX(${segs.findIndex((b) => b.dataset.mode === m) * 100}%)`;
   $("mode-help").textContent = HELP[m]();
-  if (lastFace) evaluate(lastFace);
+  if (stream) frames = [];                                               // câmera: recomeça a coleta no novo modo
+  else if (finalFaces.length) finalize(finalFaces);                      // estimativa final: refaz com os mesmos quadros
+  else if (lastFace) evaluate(lastFace);
 }
 for (const b of document.querySelectorAll(".seg")) b.addEventListener("click", () => setMode(b.dataset.mode));
 
 async function openFile(f) {
   if (!f || !f.type.startsWith("image/") || $("file").disabled) return;
+  if (stream) stopCamera();
+  finalFaces = [];
   const bmp = await createImageBitmap(f);
   await analyze(bmp, bmp.width, bmp.height);
 }
@@ -320,23 +342,91 @@ drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); openFile(e.dataTransfer.files[0]); });
 
-let stream = null, timer = null;
+// Câmera: cada quadro dá uma estimativa que oscila. A página mostra a prévia ao vivo e, depois de FRAMES quadros
+// com rosto (~5 s), para a câmera e mostra a estimativa final: mediana da idade e de P(≥ 18) de cada modelo.
+const FRAMES = 15;
+let stream = null, timer = null, frames = [], finalFaces = [];
+const mirror = document.createElement("canvas");
+const median = (xs) => { const v = xs.filter((x) => x != null && Number.isFinite(x)).sort((a, b) => a - b);
+  return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
+
+function aggregate(list) {                                               // list: [[r_modelo1, r_modelo2], ...] por quadro
+  return list[0].map((r0, i) => {
+    const rs = list.map((rs) => rs[i]).filter((r) => r && !r.error);
+    if (!rs.length) return r0;
+    return { ...rs[0], age: median(rs.map((r) => r.age)), p: median(rs.map((r) => r.p)),
+             ms: rs.reduce((s, r) => s + r.ms, 0) / rs.length, frames: rs.length };
+  });
+}
+
+async function finalize(faces) {                                         // reavalia os quadros guardados (troca de modo)
+  $("status").textContent = "Recalculando com os quadros guardados…";
+  const list = [];
+  for (const f of faces) list.push(await runAll(f));
+  render(aggregate(list));
+  $("status").textContent = `Estimativa final: mediana de ${faces.length} quadros.`;
+}
+
+function progress(n) {
+  const bar = $("cam-progress");
+  bar.hidden = n == null;
+  if (n != null) bar.firstElementChild.style.width = `${(100 * n) / FRAMES}%`;
+}
+
+function stopCamera() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null; clearInterval(timer); progress(null);
+  $("camera").textContent = "Usar câmera";
+}
+
 $("camera").addEventListener("click", async () => {
   const video = $("video");
-  if (stream) {
-    stream.getTracks().forEach((t) => t.stop()); stream = null; clearInterval(timer);
-    $("camera").textContent = "Usar câmera"; return;
-  }
-  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+  if (stream) { stopCamera(); $("status").textContent = "Câmera parada."; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+  } catch (e) { $("status").textContent = `Não consegui abrir a câmera: ${e.message}`; return; }
   video.srcObject = stream; await video.play();
   $("camera").textContent = "Parar câmera";
+  frames = []; finalFaces = []; progress(0);
+  $("status").textContent = `Olhe para a câmera… 0/${FRAMES}`;
   let busy = false;
   timer = setInterval(async () => {
-    if (busy || !video.videoWidth) return;
+    if (busy || !stream || !video.videoWidth) return;
     busy = true;
-    try { const bmp = await createImageBitmap(video); await analyze(bmp, bmp.width, bmp.height, true); } finally { busy = false; }
+    try {
+      // espelha o quadro, como num espelho ou numa chamada de vídeo (a câmera frontal entrega a imagem "como os outros veem")
+      const w = video.videoWidth, h = video.videoHeight;
+      if (mirror.width !== w || mirror.height !== h) { mirror.width = w; mirror.height = h; }
+      const mctx = mirror.getContext("2d");
+      mctx.setTransform(-1, 0, 0, 1, w, 0);
+      mctx.drawImage(video, 0, 0, w, h);
+      const bmp = await createImageBitmap(mirror);
+      const out = await analyze(bmp, w, h, true);
+      if (!stream) return;
+      if (!out) { $("status").textContent = `Nenhum rosto no quadro… ${frames.length}/${FRAMES}`; return; }
+      frames.push(out);
+      progress(frames.length);
+      $("status").textContent = `Estimando… ${frames.length}/${FRAMES} quadros`;
+      if (frames.length >= FRAMES) {
+        finalFaces = frames.map((f) => f.face);
+        const final = aggregate(frames.map((f) => f.rs));
+        stopCamera();
+        render(final);                                                   // resultado final, com as animações normais
+        $("status").textContent = `Estimativa final: mediana de ${FRAMES} quadros. "Usar câmera" faz outra.`;
+      }
+    } finally { busy = false; }
   }, 300);
 });
+
+// "Como decide" e "Privacidade": diálogos modais centrados (fecham com Esc, no ×, ou clicando fora)
+for (const btn of document.querySelectorAll("[data-dialog]")) {
+  const dlg = $(btn.dataset.dialog);
+  btn.addEventListener("click", () => {
+    $("requests").textContent = `${performance.getEntriesByType("resource").length - requestsAtReady}`;
+    dlg.showModal();
+  });
+  dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest(".dlg-close")) dlg.close(); });
+}
 
 $("view").classList.add("empty");
 init();

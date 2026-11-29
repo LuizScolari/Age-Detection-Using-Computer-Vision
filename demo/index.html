@@ -9,6 +9,7 @@
 <title>Verificação de idade</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -19,7 +20,14 @@
       <h1>Maior ou menor de idade?</h1>
       <p class="lede">Uma foto de rosto, duas abordagens de visão computacional, tudo rodando neste computador.</p>
     </div>
-    <span id="backend" class="meta">carregando…</span>
+    <div class="top-right">
+      <span id="backend" class="meta">carregando…</span>
+      <button id="theme" class="theme-btn" type="button" aria-pressed="false" aria-label="Tema escuro">
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/></svg>
+        <span class="theme-label">Claro</span>
+      </button>
+    </div>
   </header>
 
   <main class="layout reveal">
@@ -39,6 +47,7 @@
       <video id="video" playsinline muted hidden></video>
       <div class="actions">
         <button id="camera" class="link" disabled>Usar câmera</button>
+        <span id="cam-progress" class="cam-progress" hidden aria-hidden="true"><span></span></span>
         <span id="status" class="meta status loading" role="status">Carregando os modelos…</span>
       </div>
     </section>
@@ -57,24 +66,39 @@
   </main>
 
   <footer class="foot reveal">
-    <details>
-      <summary>Como decide</summary>
-      <p class="pop glass">Cada modelo estima a probabilidade de a pessoa ter 18 anos ou mais. Dois limiares, escolhidos no conjunto de validação, dividem essa escala em três faixas: <b>maior</b> acima do limiar que deixou passar no máximo 5% dos menores, <b>menor</b> abaixo do que barrou no máximo 5% dos adultos e <b>inconclusivo</b> entre os dois, caso em que um uso real pediria um documento.</p>
-    </details>
-    <details>
-      <summary>Privacidade</summary>
-      <p class="pop glass">Detecção, alinhamento e rede neural rodam neste navegador (<span id="where-b">—</span>). A abordagem clássica roda <span id="where-a">num processo Python deste computador (127.0.0.1)</span>, que recebe só o rosto alinhado e não guarda nada. A página não pode falar com nenhum outro endereço. Requisições desde que carregou: <span id="requests" class="num">0</span>, todas para este computador.</p>
-    </details>
+    <button class="link-quiet" data-dialog="dlg-decide">Como decide</button>
+    <button class="link-quiet" data-dialog="dlg-priv">Privacidade</button>
     <p class="fine">Protótipo acadêmico (IMDB-WIKI e LAGENDA, uso só acadêmico). Não é um sistema de verificação de idade.</p>
   </footer>
 </div>
 
+<dialog id="dlg-decide" class="dlg glass" aria-labelledby="dlg-decide-t">
+  <div class="dlg-head"><h2 id="dlg-decide-t">Como decide</h2><button class="dlg-close" aria-label="Fechar">×</button></div>
+  <p>Cada modelo estima a probabilidade de a pessoa ter 18 anos ou mais. Dois limiares, escolhidos no conjunto de validação, dividem essa escala em três faixas:</p>
+  <ul class="dlg-list">
+    <li><span class="dot dot-maior" aria-hidden="true"></span><span><b>Maior de idade</b>: acima do limiar que deixou passar no máximo 5% dos menores.</span></li>
+    <li><span class="dot dot-inc" aria-hidden="true"></span><span><b>Inconclusivo</b>: entre os dois limiares; um uso real pediria um documento.</span></li>
+    <li><span class="dot dot-menor" aria-hidden="true"></span><span><b>Menor de idade</b>: abaixo do limiar que barrou no máximo 5% dos adultos.</span></li>
+  </ul>
+  <p class="dlg-note">A barra de cada resultado mostra essas três faixas e onde o escore da foto caiu.</p>
+</dialog>
+
+<dialog id="dlg-priv" class="dlg glass" aria-labelledby="dlg-priv-t">
+  <div class="dlg-head"><h2 id="dlg-priv-t">Privacidade</h2><button class="dlg-close" aria-label="Fechar">×</button></div>
+  <p>Detecção, alinhamento e rede neural rodam neste navegador (<span id="where-b">—</span>).</p>
+  <p>A abordagem clássica roda <span id="where-a">num processo Python deste computador (127.0.0.1)</span>, que recebe só o rosto alinhado e não guarda nada.</p>
+  <p>A página não pode falar com nenhum outro endereço. Requisições desde que carregou: <b id="requests" class="num">0</b>, todas para este computador.</p>
+</dialog>
+
 <template id="result-tpl">
   <article class="result">
     <p class="result-model"></p>
-    <p class="result-decision"><span class="dot" aria-hidden="true"></span><span class="result-label"></span></p>
+    <div class="result-head">
+      <p class="result-decision"><span class="dot" aria-hidden="true"></span><span class="result-label"></span></p>
+      <p class="result-age"><span class="r-age num"></span><span class="r-age-unit">anos</span></p>
+    </div>
     <dl class="figures">
-      <div><dt>Idade estimada</dt><dd class="r-age num"></dd></div>
+      <div><dt>Faixa provável</dt><dd class="r-range num"></dd></div>
       <div><dt>P(≥ 18)</dt><dd class="r-p num"></dd></div>
       <div><dt>Tempo</dt><dd class="r-ms num"></dd></div>
     </dl>

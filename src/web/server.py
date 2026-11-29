@@ -45,6 +45,7 @@ class Classical:
             "model": self.name, "age_model": age_name if self.age else None,
             "description": f"{feats} → PCA → {clf}", "score": self.r.score,
             "tau_inf": float(self.r.tau_inf), "tau_seg": float(self.r.tau_seg), "tau_bal": float(self.r.tau_bal),
+            "mae": round(float(res.loc[age_name].MAE), 2) if self.age is not None else None,   # faixa de idade na demo
         }
 
     def __call__(self, rgb):

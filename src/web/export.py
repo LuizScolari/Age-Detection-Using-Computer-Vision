@@ -7,7 +7,8 @@ Gera em demo/models/ (fora do git: os pesos derivam de dados de uso acadêmico):
   age.onnx     rosto alinhado RGB 128x128 (0–255) -> idade estimada e P(≥18). Redimensionamento, normalização
                e softmax ficam DENTRO do grafo, então o JavaScript só entrega os pixels.
   yunet.onnx   o mesmo detector do treino.
-  config.json  limiares τ_inf / τ_seg da decisão em três saídas (calibrados na validação) e o template do rosto.
+  config.json  limiares τ_inf / τ_seg da decisão em três saídas (calibrados na validação), erro médio da idade
+               no teste (MAE, usado na faixa de idade da demo) e o template do rosto.
 
 Conferências: (1) ONNX vs. PyTorch nos rostos de teste; (2) pipeline da demo (src/web/reference.py, mesma
 lógica do app.js) vs. pipeline do treino (OpenCV), nas imagens originais do teste.
@@ -83,7 +84,7 @@ def main():
     f = cfg["face"]
     (OUT / "config.json").write_text(json.dumps({
         "model": name, "description": desc, "score": r.score, "tau_inf": float(r.tau_inf), "tau_seg": float(r.tau_seg),
-        "tau_bal": float(r.tau_bal), "model_mb": (OUT / "age.onnx").stat().st_size / 1e6,
+        "tau_bal": float(r.tau_bal), "mae": round(float(r.MAE), 2), "model_mb": (OUT / "age.onnx").stat().st_size / 1e6,
         "face": {"size": f["size"], "template_scale": f["template_scale"], "template_shift_y": f["template_shift_y"]},
     }, indent=2))
     print(f"-> {OUT}: age.onnx ({(OUT / 'age.onnx').stat().st_size / 1e6:.0f} MB), yunet.onnx, config.json")
