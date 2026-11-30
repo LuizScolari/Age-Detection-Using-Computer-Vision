@@ -2,7 +2,7 @@
 % Compilar com LuaLaTeX nesta pasta:  latexmk -lualatex poster.tex   (ou: make -C entregas poster)
 % O log informa a altura das colunas ("ALTURA"), para equilibrar o conteúdo se algo mudar.
 \documentclass{article}
-\usepackage[paperwidth=594mm, paperheight=841mm, left=22mm, right=22mm, top=0mm, bottom=16mm, nohead, nofoot]{geometry}
+\usepackage[paperwidth=594mm, paperheight=841mm, left=22mm, right=22mm, top=0mm, bottom=12mm, nohead, nofoot]{geometry}
 \newcommand{\FontesDir}{../fontes/}
 \input{../comum/material.tex}
 \input{../comum/dados.tex}
@@ -14,18 +14,18 @@
 \graphicspath{{../figuras/poster/}{../figuras/}}
 \hypersetup{pdftitle={\Titulo\ \Subtitulo}, pdfauthor={Arthur Erpen, João Vitor dos Santos, Luiz Roberto Scolari}}
 
-% ------------------------------------------------------------------ escala tipográfica do pôster
+% ------------------------------------------------------------------ escala tipográfica do pôster (×0,89 para caber o cartão da demo)
 \makeatletter
-\renewcommand{\normalsize}{\@setfontsize\normalsize{19pt}{25pt}}
-\renewcommand{\small}{\@setfontsize\small{16.5pt}{21pt}}
-\renewcommand{\footnotesize}{\@setfontsize\footnotesize{14.5pt}{18.5pt}}
-\renewcommand{\scriptsize}{\@setfontsize\scriptsize{13pt}{16.5pt}}
-\renewcommand{\tiny}{\@setfontsize\tiny{11pt}{13.5pt}}
-\renewcommand{\large}{\@setfontsize\large{23pt}{28pt}}
-\renewcommand{\Large}{\@setfontsize\Large{28pt}{34pt}}
-\renewcommand{\LARGE}{\@setfontsize\LARGE{34pt}{40pt}}
-\renewcommand{\huge}{\@setfontsize\huge{44pt}{50pt}}
-\renewcommand{\Huge}{\@setfontsize\Huge{58pt}{64pt}}
+\renewcommand{\normalsize}{\@setfontsize\normalsize{16.9pt}{22.2pt}}
+\renewcommand{\small}{\@setfontsize\small{14.7pt}{18.7pt}}
+\renewcommand{\footnotesize}{\@setfontsize\footnotesize{12.9pt}{16.5pt}}
+\renewcommand{\scriptsize}{\@setfontsize\scriptsize{11.6pt}{14.7pt}}
+\renewcommand{\tiny}{\@setfontsize\tiny{9.8pt}{12pt}}
+\renewcommand{\large}{\@setfontsize\large{20.5pt}{24.9pt}}
+\renewcommand{\Large}{\@setfontsize\Large{24.9pt}{30.3pt}}
+\renewcommand{\LARGE}{\@setfontsize\LARGE{30.3pt}{35.6pt}}
+\renewcommand{\huge}{\@setfontsize\huge{39.2pt}{44.5pt}}
+\renewcommand{\Huge}{\@setfontsize\Huge{51.6pt}{57pt}}
 \makeatother
 \normalsize
 \setlength{\parindent}{0pt}
@@ -39,11 +39,11 @@
 \setlength{\mdSombra}{1.0mm}
 \newlength{\coluna}\setlength{\coluna}{263mm}
 \newlength{\espaco}\setlength{\espaco}{5mm}
-\newlength{\alturaColunas}\setlength{\alturaColunas}{628mm} % altura fixa: as duas colunas terminam juntas
+\newlength{\alturaColunas}\setlength{\alturaColunas}{641mm} % altura fixa: as duas colunas terminam juntas
 \newtcolorbox{cartao}[1][]{md cartao, halign=justify, #1}
 \renewcommand{\cabecalho}[3][mdPrimaria]{{\color{#1}\medio\Large\raisebox{-0.14em}{\scalebox{1.12}{#2}}\hspace{0.35em}#3}\par\vspace{3.5mm}}
 \newcommand{\legenda}[1]{\par\vspace{2mm}{\color{mdTexto2}\footnotesize #1}\par}
-\newcommand{\grande}[3][mdPrimaria]{{\color{#1}\leve\fontsize{50}{52}\selectfont #2}\par\vspace{1.2mm}{\color{mdTexto2}\footnotesize #3}}
+\newcommand{\grande}[3][mdPrimaria]{{\color{#1}\leve\fontsize{44}{46}\selectfont #2}\par\vspace{1.2mm}{\color{mdTexto2}\footnotesize #3}}
 \setlist{itemsep=1.5mm, topsep=0.8mm, parsep=0pt, leftmargin=1.05em}
 \setlist[itemize]{label=\raisebox{0.2em}{\tikz\fill[mdPrimaria] (0,0) circle (0.19em);}}
 \renewcommand{\arraystretch}{1.2}
@@ -56,11 +56,11 @@
 \begin{lrbox}{\caixaCabecalho}
 \begin{minipage}{\textwidth}
 \begin{tcolorbox}[enhanced, sharp corners, colback=mdPrimaria, colframe=mdPrimaria, boxrule=0pt,
-    grow to left by=22mm, grow to right by=22mm, left=22mm, right=22mm, top=14mm, bottom=12mm,
+    grow to left by=22mm, grow to right by=22mm, left=22mm, right=22mm, top=11mm, bottom=9mm,
     fuzzy shadow={0mm}{-1.5mm}{0mm}{2mm}{black!30!white}, before skip=0pt, after skip=0pt]
 \begin{minipage}[c]{438mm}
 \sobretitulo[mdPrimaria100]{\Disciplina\ \textperiodcentered\ UFSC \textperiodcentered\ \Ano}\par\vspace{5mm}
-{\color{white}\leve\fontsize{96}{100}\selectfont \Titulo}\par\vspace{4mm}
+{\color{white}\leve\fontsize{88}{92}\selectfont \Titulo}\par\vspace{4mm}
 {\color{white}\leve\fontsize{31}{37}\selectfont \Subtitulo}\par\vspace{8mm}
 {\color{white}\medio\fontsize{25}{30}\selectfont \Autores}\par\vspace{2mm}
 {\color{mdPrimaria100}\fontsize{20}{25}\selectfont \Professor\ \textperiodcentered\ \Instituicao}
@@ -174,18 +174,31 @@ A rede recebe a imagem e \textmedio{aprende sozinha} quais padrões indicam a id
 \end{tabularx}
 \par\vspace{1mm}{\color{mdTexto2}\footnotesize Teste com 3.548 rostos, avaliado uma única vez. A6: MAE do A6-reg.}\par}
 \vspace{5mm}
-\includegraphics[width=\linewidth]{aceitacao_idade}
+{\centering\includegraphics[width=0.68\linewidth]{aceitacao_idade}\par}
 \legenda{Classificados como maiores por idade real (\tbal): entre 14 e 17 anos, os três aceitam 21–24\%.}
 \end{cartao}
 \par\vspace{\espaco}\vfill
 % ------------------------------------------------------------------ três saídas
 \begin{cartao}
 \cabecalho{\iChecagem}{Decisão em três saídas}
-\includegraphics[width=\linewidth]{decisao_tres_saidas}
+{\centering\includegraphics[width=0.68\linewidth]{decisao_tres_saidas}\par}
 \par\vspace{4mm}
 \begin{minipage}[t]{0.32\linewidth}\centering\grande{73\%}{decididos pela B2-dex}\end{minipage}\hfill
 \begin{minipage}[t]{0.32\linewidth}\centering\grande[solATexto]{52\%}{decididos pela A6-bin}\end{minipage}\hfill
 \begin{minipage}[t]{0.32\linewidth}\centering\grande[mdSecundariaEscura]{3,5\%}{menores aceitos (B2-dex)}\end{minipage}
+\end{cartao}
+\par\vspace{\espaco}\vfill
+% ------------------------------------------------------------------ demo
+\begin{cartao}
+\cabecalho{\iCamera}{Demo: roda no computador, a foto não sai dele}
+\begin{minipage}[t]{\dimexpr0.508\linewidth-1.5mm\relax}\vspace{0pt}
+\includegraphics[width=\linewidth]{demo_ficticia}
+\legenda{Imagem fictícia (média de 500 rostos do conjunto): as duas soluções respondem “inconclusivo”.}
+\end{minipage}\hfill
+\begin{minipage}[t]{\dimexpr0.492\linewidth-1.5mm\relax}\vspace{0pt}
+\includegraphics[width=\linewidth]{demo_real}
+\legenda{Arthur, 22 anos na realidade, pela câmera: a rede estima 26 e decide “maior”; a clássica estima 26 e pede documento.}
+\end{minipage}
 \end{cartao}
 \par\vspace{\espaco}\vfill
 % ------------------------------------------------------------------ conclusões
