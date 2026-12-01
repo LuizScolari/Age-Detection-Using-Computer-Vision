@@ -74,7 +74,7 @@ O repositório já traz os modelos treinados (`models/`), as redes exportadas pa
 **Requisitos:** Python 3.14, ~1,5 GB livres e um navegador recente (Chrome, Edge ou Firefox). GPU não é necessária. Os modelos clássicos (`.joblib`) exigem o scikit-learn 1.9.1 do `requirements.txt`.
 
 ```bash
-git clone git@github.com:LuizScolari/Age-Detection-Using-Computer-Vision.git
+git clone https://github.com/LuizScolari/Age-Detection-Using-Computer-Vision.git
 cd Age-Detection-Using-Computer-Vision
 make setup         # cria .venv e instala PyTorch (CPU) e o requirements.txt
 make serve-demo    # abre a demo em http://localhost:8000 (Ctrl+C para parar)
@@ -136,7 +136,7 @@ configs/         parâmetros do pipeline (default.yaml)
 
 ## Uso de IA generativa
 
-O código foi implementado com o Claude Code, assistente de programação com IA da Anthropic. O ajuste de pesos sem retreino da B2-dex (versão "ajustada" da demo) foi feito pelo Claude Opus, a pedido do grupo. Os resultados oficiais usam a rede treinada, sem esse ajuste.
+O código foi implementado com o Claude Code, assistente de programação com IA da Anthropic (modelo Claude Opus). Os prompts usados estão em [`entregas/uso_de_ia.md`](entregas/uso_de_ia.md). O ajuste de pesos sem retreino da B2-dex (versão "ajustada" da demo) foi feito pelo Claude Opus, a pedido do grupo. Os resultados oficiais usam a rede treinada, sem esse ajuste.
 
 ## Referências principais
 
