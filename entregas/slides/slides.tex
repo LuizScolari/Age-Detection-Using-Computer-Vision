@@ -1,6 +1,9 @@
-% Slides da apresentação (Beamer 16:9, Roboto, Material Design 2). Compilar com LuaLaTeX nesta pasta,
+% !TeX program = lualatex
+% Slides da apresentação (Beamer 16:9, Roboto, Material Design 2). Compilar nesta pasta,
 % duas vezes (capa e alturas iguais dos cartões dependem da segunda passada):
-%   latexmk -lualatex slides.tex        (ou: make -C entregas slides)
+%   latexmk slides.tex        (ou: make -C entregas slides)
+% O motor fica fixado na linha 1 (editores) e no .latexmkrc (latexmk). Com pdflatex o fontspec
+% aborta antes de gerar o PDF, e o slides.pdf antigo fica para trás sem aviso.
 \documentclass[aspectratio=169,11pt]{beamer}
 \usefonttheme{professionalfonts}
 \newcommand{\FontesDir}{../fontes/}

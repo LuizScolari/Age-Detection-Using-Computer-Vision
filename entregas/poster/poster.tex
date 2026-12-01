@@ -1,5 +1,8 @@
+% !TeX program = lualatex
 % Pôster do trabalho: A1 (594 × 841 mm), duas colunas, Roboto, Material Design 2.
-% Compilar com LuaLaTeX nesta pasta:  latexmk -lualatex poster.tex   (ou: make -C entregas poster)
+% Compilar nesta pasta:  latexmk poster.tex   (ou: make -C entregas poster)
+% O motor fica fixado na linha 1 (editores) e no .latexmkrc (latexmk). Com pdflatex o fontspec
+% aborta antes de gerar o PDF, e o poster.pdf antigo fica para trás sem aviso.
 % O log informa a altura das colunas ("ALTURA"), para equilibrar o conteúdo se algo mudar.
 \documentclass{article}
 \usepackage[paperwidth=594mm, paperheight=841mm, left=22mm, right=22mm, top=0mm, bottom=12mm, nohead, nofoot]{geometry}
@@ -227,10 +230,12 @@ A rede recebe a imagem e \textmedio{aprende sozinha} quais padrões indicam a id
 \begin{minipage}[c]{138mm}
 \scriptsize
 {\color{mdPrimaria}\medio\footnotesize\iIA\ Uso de IA generativa}\par\vspace{1.2mm}
-O código foi implementado com o Claude Code (Anthropic). O ajuste de pesos sem retreino do B2-dex foi feito pelo Claude Opus 5.5, a pedido do grupo, que também auxiliou na redação e na diagramação deste pôster.\par\vspace{2mm}
+O código foi implementado com o auxilio do Claude Code (Anthropic). O ajuste de pesos sem retreino do B2-dex foi feito pelo Claude Opus 5.5, a pedido do grupo, que também auxiliou na redação e na diagramação deste pôster.\par\vspace{2mm}
 {\color{mdPrimaria}\medio\footnotesize\iLink\ Links}\par\vspace{1mm}
+% sem justificar: um URL que não cabe na linha faria o TeX esticar o espaço depois do rótulo
+{\raggedright
 Código: \linkOu{\LinkGithub}{GitHub}\\
-Slides: \linkOu{\LinkSlides}{Google Slides}
+Slides: \linkOu{\LinkSlides}{Google Slides}\par}
 \end{minipage}
 \end{tcolorbox}
 \end{minipage}

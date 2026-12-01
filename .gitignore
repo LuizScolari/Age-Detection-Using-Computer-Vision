@@ -16,7 +16,8 @@ reports/results/*.done
 reports/figures/exemplos*
 reports/figures/mosaico*
 # anotações individuais
-ANOTACOES.md
+ANOTACOES.MD
 # demo do navegador: só o node_modules fica fora. demo/vendor/ e demo/models/ são versionados
 # para a demo rodar sem npm e sem exportar o ONNX (regerar com `make web`)
 demo/node_modules/
+/datasets/
