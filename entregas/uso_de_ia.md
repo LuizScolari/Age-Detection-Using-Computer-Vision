@@ -3,7 +3,7 @@
 **Ferramenta:** Claude (Anthropic), modelo Claude Opus, usado como assistente de programação no Claude Code.
 **Período:** planejamento inicial e, depois, uma sessão de implementação entre 09/09/2026 e 01/12/2026.
 
-Abaixo estão o prompt de planejamento, na íntegra, e os principais prompts da fase de implementação, em ordem cronológica. Os prompts da implementação foram revisados na forma, sem mudar o que foi pedido. Pedidos operacionais (acompanhar downloads, fazer commit e push, abrir pastas) foram omitidos. A seção 3 separa o que o grupo definiu do que a IA propôs.
+Abaixo estão o prompt de planejamento, na íntegra, e os principais prompts da fase de implementação, em ordem cronológica. Os prompts da implementação foram revisados na forma, sem mudar o que foi pedido. Pedidos operacionais (acompanhar downloads, fazer commit e push, abrir pastas) foram omitidos.
 
 ---
 
