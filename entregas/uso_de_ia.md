@@ -12,32 +12,38 @@ Abaixo estão o prompt de planejamento, na íntegra, e os principais prompts da 
 > Você é um especialista em Visão Computacional e Aprendizado de Máquina, com experiência acadêmica e prática em análise facial. Vou desenvolver um trabalho de visao computacional da graduação cujo tema é ESTIMATIVA DE IDADE A PARTIR DE FOTOS DE ROSTO, o objetivo é determinar se a pessoa tem >= 18 anos ou <18 anos. Preciso da sua ajuda para planejar, implementar e documentar o trabalho.
 >
 > ## Objetivo
+>
 > Construir e comparar duas soluções para estimar a idade de uma pessoa a partir de uma imagem do rosto:
+>
 > 1. Uma solução baseada em VISÃO COMPUTACIONAL CLÁSSICA (extração manual de características + classificador/regressor tradicional).
 > 2. Uma solução baseada em REDES NEURAIS (deep learning).
-> As duas devem ser avaliadas no mesmo conjunto de dados e com a mesma divisão treino/validação/teste, para que a comparação seja justa.
+>    As duas devem ser avaliadas no mesmo conjunto de dados e com a mesma divisão treino/validação/teste, para que a comparação seja justa.
 >
 > ## Restrições e ambiente
+>
 > - Linguagem: Python
 > - Bibliotecas permitidas: OpenCV, scikit-image, scikit-learn, NumPy, Matplotlib, qualquer que achar necessária e facilitar
 > - Hardware disponível: pc normal com 8 GB de ram 256 de ssd
-> - Prazo: razoável, nao queremos muito trabalho
 >
 > ## O que preciso que você faça
 >
 > ### 1. Definição do problema
+>
 > - Discuta se o problema deve ser tratado como regressão (idade exata), classificação por faixas etárias (ex.: 0–12, 13–19, 20–29, 30–39, 40–49, 50–59, 60+) ou ambos. Recomende uma abordagem e justifique. Mas, o objetivo final é determinar a partir do rosto da pessoa, uma foto próxima, como uma foto 3x4 (por exemplo), determinar se a pessoa é maior ou igual a 18 anos ou menor que 18 anos
 >
 > ### 2. Dataset
+>
 > - Sugira datasets públicos adequados (ex.: UTKFace, FG-NET, Adience, APPA-REAL), comparando tamanho, faixa de idades, rótulos disponíveis e licença de uso.
 > - Indique como fazer a divisão treino/validação/teste e como lidar com o desbalanceamento entre faixas etárias.
-> - A partir de uma busca, decidimos utilizar o IMDB e LAGENDA do paper MiVOLO
+> - A partir do paper MiVOLO, considere os datasets IMDB e LAGENDA
 >
 > ### 3. Pré-processamento (comum às duas soluções)
+>
 > - Detecção de rosto, recorte, alinhamento pelos olhos/landmarks, redimensionamento, conversão de cor e normalização.
 > - Explique cada etapa e mostre o código.
 >
 > ### 4. Solução A — Visão clássica
+>
 > - Extração de características, testando e comparando pelo menos duas destas:
 >   - LBP (Local Binary Patterns) em grade de regiões, para textura e rugas;
 >   - HOG (Histogram of Oriented Gradients);
@@ -48,6 +54,7 @@ Abaixo estão o prompt de planejamento, na íntegra, e os principais prompts da 
 > - Explique a intuição de por que cada característica se relaciona com o envelhecimento.
 >
 > ### 5. Solução B — Redes neurais
+>
 > - Uma CNN simples treinada do zero, como baseline.
 > - Transfer learning com uma arquitetura pré-treinada (ex.: ResNet50, EfficientNet, MobileNetV2 ou VGG-Face), explicando a estratégia de fine-tuning (quais camadas congelar/descongelar).
 > - Discuta a abordagem DEX (classificação em 101 classes de idade + valor esperado da distribuição) em comparação com a regressão direta.
@@ -55,16 +62,19 @@ Abaixo estão o prompt de planejamento, na íntegra, e os principais prompts da 
 > - Curvas de treinamento (loss e métrica por época).
 >
 > ### 6. Avaliação e comparação
+>
 > - Métricas: MAE (erro absoluto médio), RMSE, Cumulative Score CS(5) e, para faixas etárias, acurácia, F1-score e matriz de confusão.
 > - Tabela comparativa entre as soluções: desempenho, tempo de treino, tempo de inferência por imagem, tamanho do modelo.
 > - Análise de erros: em quais faixas etárias cada modelo erra mais, com exemplos visuais de acertos e erros.
 > - Análise de viés: desempenho por gênero e etnia (se o dataset tiver esses rótulos).
 >
 > ### 7. Discussão
+>
 > - Vantagens e limitações de cada abordagem (dados necessários, interpretabilidade, custo computacional, robustez a iluminação, pose e oclusão).
 > - Considerações éticas: privacidade, consentimento, uso de dados biométricos (LGPD) e riscos de vieses demográficos.
 >
 > ## Formato da resposta
+>
 > 1. Comece com um plano de trabalho resumido, dividido em etapas e com estimativa de tempo. Faça um README para a implementação, organizando nele os passos a serem feitos e implementados, discussao sobre a abordagem clássica e por redes neurais, o motivo de uma ser pior ou melhor (explicar). Esse README deve ser para a organizacao da implementacao, deve ser bem estruturado e organizado. O objetivo é ter um plano bem estruturado do que será feito e implementado. O porque de uma abordagem e o porque de nao escolher outra abordagem.
 
 ---
@@ -79,7 +89,7 @@ Abaixo estão o prompt de planejamento, na íntegra, e os principais prompts da 
 
 4. Troque a MobileNet pelo DINOv2, retreine e atualize o relatório. Tire o que ficou sem sentido com a troca, como a tabela de custos em CPU e os números do modo rápido antigo, e registre a mudança como desvio do plano original.
 
-5. Suba a demo em localhost, com a opção de usar a abordagem clássica, a rede neural ou comparar as duas. Tudo tem que rodar local. Quero o front minimalista e moderno, com modo claro e escuro, e sem cara de site genérico feito por IA.
+5. Suba a demo em localhost, com a opção de usar a abordagem clássica, a rede neural ou comparar as duas. Tudo tem que rodar local. Quero o front minimalista e moderno, com modo claro e escuro.
 
 6. Com a câmera aberta, a estimativa não pode ficar mudando a cada quadro. Faça, tanto na rede neural quanto na clássica, uma estimativa final de idade que estabilize.
 
