@@ -9,6 +9,25 @@ Trabalho da disciplina de Reconhecimento de Padrões (UFSC). Dada uma foto de ro
 
 O relatório completo, os slides e o pôster estão em [`entregas/`](entregas/).
 
+## Checkpoints da rede neural
+
+Repositório: <https://github.com/LuizScolari/Age-Detection-Using-Computer-Vision>. Os modelos treinados estão nas pastas abaixo; cada arquivo tem menos de 100 MB e pode ser baixado pelo botão de download do GitHub.
+
+**[`models/`](https://github.com/LuizScolari/Age-Detection-Using-Computer-Vision/tree/main/models)**: checkpoints do PyTorch e da Solução A.
+
+| Arquivo | O que é |
+|---|---|
+| `B2-dex.pt` | **rede principal**: DINOv2 ViT-S/14 com cabeça DEX, semente 42 (resultados oficiais) |
+| `B2-reg.pt` | DINOv2 ViT-S/14 com cabeça de regressão |
+| `B2-dex-aj.pt` | B2-dex com os pesos ajustados sem retreino (versão "ajustada" da demo) |
+| `B1.pt` | CNN treinada do zero (baseline) |
+| `A1`–`A6` `-bin` / `-reg` `.joblib` | Solução A: scaler + PCA + classificador (`-bin`) ou regressor de idade (`-reg`) |
+| `face_detection_yunet_2026may.onnx` | detector de rostos YuNet (OpenCV Zoo) |
+
+**[`demo/models/`](https://github.com/LuizScolari/Age-Detection-Using-Computer-Vision/tree/main/demo/models)**: as redes exportadas em ONNX para o navegador, com pré-processamento e softmax dentro do grafo. `age-original.onnx` é a B2-dex, `age-ajustado.onnx` é a B2-dex-aj em 8 bits, e `config.json` guarda os limiares de cada uma.
+
+O `.zip` do código enviado no Moodle não traz os checkpoints `.pt` e `.joblib` nem o `age-original.onnx`, por causa do limite de tamanho. Para rodar tudo, baixe-os dos links acima para as mesmas pastas, ou clone o repositório.
+
 ## O problema
 
 Verificar a maioridade pelo rosto é difícil justamente perto dos 18 anos: entre 16 e 20 anos o rosto muda pouco, e os rótulos de idade têm ruído. Por isso, todos os modelos estimam a **idade** (ou a probabilidade de ser maior) e a decisão vem de um **limiar calibrado só na validação**. Além da decisão simples, há uma **decisão em três saídas**: o modelo responde "maior" ou "menor" só quando está seguro e, no meio, responde "inconclusivo", caso em que um uso real pediria um documento.
